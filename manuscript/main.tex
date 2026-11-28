@@ -1,0 +1,62 @@
+\documentclass[11pt]{article}
+
+\input{preamble}
+
+\title{\LARGE\bfseries Online Prefix Sharing with a Lookahead Window:\\[0.35em]
+\Large Tight Competitive Ratios, Polynomial-Time Algorithms,\\
+Physical Capacity, and Global Priority Orders}
+
+\author{Zhiyu Xiong (\begin{CJK*}{UTF8}{gbsn}熊致宇\end{CJK*})\\
+  \small\href{mailto:xzy0826@mail.ustc.edu.cn}{\texttt{xzy0826@mail.ustc.edu.cn}}}
+\hypersetup{
+  pdftitle={Online Prefix Sharing with a Lookahead Window: Tight Competitive Ratios, Polynomial-Time Algorithms, Physical Capacity, and Global Priority Orders},
+  pdfauthor={Zhiyu Xiong (熊致宇)}
+}
+\date{November 27, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Modern LLM serving systems reuse KV caches via exact prefix matching: whenever a prompt is assembled from modular chunks (such as retrieved RAG passages, tool definitions, or few-shot exemplars), placing shared chunks in a common ordered prefix eliminates redundant prefill computation. Building on the global-order and online-lookahead questions (Q1 and Q3) posed by He (\emph{Prefix Sharing Is a Sorting Problem}, arXiv:2609.13692, \S10.1), we give a unified theoretical treatment of online prefix sharing across four dimensions: information-theoretic competitive ratios, polynomial-time computability, finite physical cache capacity, and the representational power of global priority orders.
+
+Let a stream consist of $n$ requests, each containing $k$ distinct chunks, with a lookahead buffer of $W$ pending requests, batch ratio $B = \ceil{n/W}$, and logarithmic scale $J = \ceil{\log_2(k+1)}$. Our main results are:
+\begin{enumerate}
+  \item \textbf{Tight persistent-cache competitive ratio.} For unknown multisets of unit-weight $k$-chunk requests arriving in uniform random order with arbitrary overlap and multiplicities, when $B = \Theta(k)$ the optimal strict competitive ratio against the omniscient offline prefix-trie optimum $T = \OPT(I)$ is
+  \[
+    \Theta\!\left(\frac{k}{J^2}\right) = \Theta\!\left(\frac{k}{(1+\ln k)^2}\right)
+  \]
+  for both deterministic and randomized algorithms, even when all requests are distinct. We explain cleanly where each of the two logarithmic factors arises---one from multiplicative-weights learning over candidate prefixes, and one from amortizing cut budgets across dyadic depths of the offline tree---and characterize refinements including asymptotic bounds $[\ln 2/e,\ln 2]$ on $(\ln k)^2\rho/k$, single-permutation high-probability tails $\exp[-\Omega(k/J^2)]$, equal-length adversarial arrivals $\Theta(\min\{B,k/J\})$, long streams, and public i.i.d.\ distributions.
+  \item \textbf{Joint polynomial-time algorithms and computational barriers.} Under the same information and denominator, we design a unified deterministic $\poly(n,k)$-time online algorithm achieving competitive ratio $O(k \log(J+2)/J^2)$ on arbitrary overlapping multisets, leaving only an iterated logarithmic factor $\log\log k$ above the information-theoretic lower bound. On instances with small offline optimum $T = O(kJ)$ or $m = O(k/J)$ distinct types, a randomized $\poly(n,k)$-time algorithm closes the gap to $O(k/J^2)$. Conversely, a polynomial-time oracle for the canonical predictor's threshold bit at specified boosting ranks would put $\mathrm{CLIQUE}$ in $\mathrm{BPP}$.
+  \item \textbf{Finite physical cache, leaf-LRU, and window separation.} When the physical prefix cache holds $C \ge k$ ancestor-closed nodes and the offline benchmark shares capacity $C$ with global reordering, writing $S = \min\{k, \max(1, C/n)\}$ and $Q = \ln k$, the optimal competitive ratio in the diagonal regime $B = \Theta(k)$ is $\Theta(k/S)$ for $1 \le S \le Q$ (with exact leading constant $1/4$ on $1 \ll S \ll Q$) and $\Theta(k/[Q(1+\ln(S/Q))])$ for $Q \le S \le k$, simultaneously for controlled eviction and forced leaf-LRU. In the joint limit $k,W\to\infty$, $B=\Theta(k)$, $C\ge k$ and $C/(kW)\to a>0$, controlled eviction gives an exact batch constant $F(a)$ and a strictly smaller rolling upper bound $R(a)$. For $a=0$, the respective ratios are $(1+o(1))B$ and $(1/2+o(1))B$ under either eviction rule.
+  \item \textbf{Global priority orders.} Answering He's first open question in \S10.1, a single optimal global chunk order incurs worst-case ratio $(k+1)/2 - 1/k + O(e^{-ck}/k)$ against free per-request ordering (upper bound for arbitrary positive weights, lower bound for distinct unit-weight $k$-sets). With $L$ offline global orders, the tight ratio is $\Theta(\max\{1, k/(1+\ln L)\})$; an offline list represents every instance within $O(k/\ln^2 k)$ exactly when $\ln L=\Omega(\ln^2 k)$.
+\end{enumerate}
+Standalone scripts check finite instances of the structural bounds, exact rational minimax certificates for small games ($n\in\{2,3,4\}$), and the audit of He's nine BEIR retrieval traces.
+\end{abstract}
+
+\clearpage
+\tableofcontents
+\clearpage
+
+\input{sec1_intro}
+\input{sec2_prelims}
+\input{sec3_tight_persistent}
+\input{sec4_polytime}
+\input{sec5_capacity}
+\input{sec6_global_orders}
+\input{sec7_empirical_open}
+
+\clearpage
+\appendix
+\input{appA_constants_tail}
+\input{appB_adversarial_long_iid}
+\input{appC_subexp_projection}
+\input{appD_threshold_hardness}
+\input{appE_capacity_details}
+\input{appF_finite_games}
+
+\clearpage
+\input{references}
+
+\end{document}

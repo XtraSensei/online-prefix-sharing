@@ -1,0 +1,157 @@
+\section{Finite Physical Cache, Eviction, and Window Separation}
+\label{sec:capacity}
+
+We now restore physical cache capacity constraints. In real LLM serving engines, GPU KV-cache memory is finite: once the cache reaches capacity $C$, older prefix nodes must be evicted, and any evicted node needed again later must be recomputed and paid for anew.
+
+\subsection{Capacity Model and Main Partition Theorem}
+\label{sec:cap-model}
+
+Consider $n$ equal-length unit-weight $k$-chunk requests arriving in uniform random order with rolling lookahead window $W$ ($B = \ceil{n/W}$) and physical cache capacity $C \ge k$ prefix nodes.
+\begin{itemize}
+  \item \textbf{Ancestor-closed physical cache.} The cache starts empty, the root occupies $0$ slots, and at all times the cached nodes form an ancestor-closed prefix tree of at most $C$ non-root nodes. Computing an uncached node pays $1$. When serving a request, its entire length-$k$ path may reside in cache. Keeping metadata (past requests, candidate menus) in ordinary host memory does \emph{not} provide KV-cache hits.
+  \item \textbf{Controlled eviction vs.\ forced leaf-LRU.} Under \emph{controlled eviction}, the online algorithm chooses which prefixes to retain or evict. Under \emph{forced leaf-LRU} (matching He's unit-node simulator~\cite{He26}), every service refreshes all $k$ nodes on its path, and whenever space is needed the least recently used \emph{leaf} of the cached trie is evicted.
+  \item \textbf{Offline benchmark.} The omniscient offline algorithm uses the same capacity $C \ge k$ and may globally reorder the stream. By He's Theorem~7~\cite{He26}, serving the persistent optimal trie in DFS lexicographic order (evicting finished branches first) requires capacity at most $k$, so the offline optimum equals the persistent optimum $T$ for all $C \ge k$. We write $\rho_C$ for the strict competitive ratio against $T$.
+\end{itemize}
+
+Define the \emph{effective capacity-per-request parameter}
+\[
+  S \;=\; \min\!\left\{k,\, \max\!\left(1,\, \frac{C}{n}\right)\right\}, \qquad Q = \ln k.
+\]
+Notice that $C/n$ measures the average number of cache slots available per arriving request: $S = 1$ corresponds to $C \le n$, while $S = k$ corresponds to $C \ge nk$ (where even storing every single path never overflows, recovering persistent caching).
+
+\begin{theorem}[Capacity Phase Transition in the Diagonal Regime]
+\label{thm:cap-main}
+Fix $0 < c_1 \le c_2 < \infty$, let $c_1 k \le B \le c_2 k$ and $k \to \infty$, and write $S = \min\{k, \max(1, C/n)\}$. Both deterministic and randomized optimal competitive ratios---under either controlled eviction or forced leaf-LRU---satisfy
+\[
+  \rho_C \;=\;
+  \begin{cases}
+    \Theta\!\left(\dfrac{k}{S}\right), & 1 \le S \le Q, \\[1.1em]
+    \Theta\!\left(\dfrac{k}{Q\bigl(1 + \ln(S/Q)\bigr)}\right), & Q \le S \le k.
+  \end{cases}
+\]
+Furthermore:
+\begin{enumerate}
+  \item In the capacity-dominated interior $1 \ll S \ll Q$, the exact leading constant for both controlled eviction and leaf-LRU is \textbf{exactly $1/4$}: $\rho_C = (1/4 + o(1))\, k/S$.
+  \item In the deep-sharing regime $S/Q \to \infty$, normalizing by $(Q \ln(S/Q))/k$ brackets the leading constant between $\ln 2 / e - o(1)$ and $\ln 2 + o(1)$. If each arrival supplies its node identifiers at every integer cut of a fixed optimal hierarchy, a deterministic joint $\poly(n,k)$-time algorithm achieves the coefficient $\ln 2/e+o(1)$ for either eviction rule. The matching randomized lower bound uses distinct requests. The construction and its space and time analysis are in \cref{app:cap-identified}.
+  \item Every lower bound above holds even when all $n$ requests are distinct; every upper bound holds for arbitrary overlap and multiplicities.
+\end{enumerate}
+\end{theorem}
+
+\begin{intuitionbox}[Why the Phase Transition Occurs at $C/n \approx \ln k$]
+When $C/n = S \ll \ln k$, the cache cannot even hold enough deep prefixes to beat $O(1)$ hits per group, so the bottleneck is simple \emph{paging capacity}: an adversary creates $m_0 \approx 2C/k$ disjoint groups so every cached node covers only a $C/(m_0 k) \approx 1/2$ fraction of a request, yielding $(1/2)nk / (2C) = (1/4) k/S$. Once $S$ crosses $\ln k$, the cache has enough room to retain $L \approx S/\ln k$ randomized prefix menus per phase, lowering the soft-likelihood miss rate by $1/H_L \approx 1/\ln(S/\ln k)$ and smoothly interpolating from $k/\ln k$ at $S = \ln k$ down to $k/\ln^2 k$ at $S = k$!
+\end{intuitionbox}
+
+\subsection{Capacity Lower Bounds: Disjoint Paging and Long-Path Survival}
+\label{sec:cap-lb}
+
+We establish both regimes of the lower bound in \cref{thm:cap-main}.
+
+\begin{proposition}[Disjoint Paging Subproblem for $S \le Q$]
+\label{prop:cap-paging}
+If distinct request types have pairwise disjoint $k$-label sets and may repeat arbitrarily, write $P = \floor{C/k} \ge 1$. For all $n,k,W,C$, the random-order optimal competitive ratio (deterministic and randomized) is $\Theta(1 + n/(W + P))$. In the diagonal regime $B = \Theta(k)$, this gives $\rho_C = \Omega(k/S)$, even when modified so all $n$ requests are distinct.
+\end{proposition}
+
+\begin{proof}
+\emph{Upper bound:} Either batch-serve every $W$ requests grouped by type (ratio $\le B = \ceil{n/W}$) or cache up to $P$ full paths (cost $mk = T$ if $m \le P$, else at most $nk / ((P+1)k) = n/(P+1)$). Taking the better of the two gives $O(1 + n/(W+P))$.
+
+\emph{Lower bound:} Set $m_0 = \ceil{8(W+P)}$ disjoint types and draw each of the $n$ requests independently and uniformly from these $m_0$ types (for $n < 2m_0$, ratio $\ge 1$ suffices). Partition the stream into epochs of length $m_0$. In each epoch, the expected number of distinct types seen is at least $m_0 - \binom{m_0}{2}/m_0 \ge m_0/2$. At epoch end, at most $W$ requests remain unserved, and at epoch start at most $C < (P+1)k$ nodes sit in cache. Because types have disjoint labels, the expected recomputation per epoch is at least $k(m_0/2 - W - P - 1) \ge k m_0/4$, giving $\E[\cost] = \Omega(nk)$ while $T \le m_0 k$, so ratio $\Omega(n/m_0) = \Omega(n/(W+P))$. Conditioning on the realized multiset gives a fixed hard multiset. When $B = \Theta(k)$, $W + P = O(n/k + C/k) = O(nS/k)$, yielding $\Omega(k/S)$. To make all $n$ requests distinct, give each group $k-1$ shared labels plus one globally unique private label per copy: $T \le m_0(k-1) + n = O(m_0 k)$ since $n = O(kW)$ and $m_0 \ge W$, preserving the exact same lower bound.
+\end{proof}
+
+\begin{lemma}[Long-Path Survival Bound for $S/Q \to \infty$]
+\label{lem:cap-survival}
+In any ancestor-closed physical cache of size $C$ and any depths $1 \le h_0 < h \le k$ with $\ell = h - h_0$, the number of cached nodes at depth $h_0$ that possess at least one cached descendant at depth $h$ is at most $C / (\ell + 1)$.
+\end{lemma}
+
+\begin{proof}
+Each such depth-$h_0$ node together with a path down to one of its depth-$h$ cached descendants occupies $\ell + 1$ distinct cached nodes, and subtrees rooted at distinct depth-$h_0$ nodes are pairwise disjoint.
+\end{proof}
+
+\begin{proof}[Proof of the Lower Bound for $R = S/Q \to \infty$ in \cref{thm:cap-main}]
+Assume $C \le nk$ (for $C > nk$, \cref{thm:main-persistent} applies). Fix $c > 0$ (take $c = 1$ for the optimal constant $\ln 2/e$), and set
+\[
+  d = \ceil{c \ln R}, \quad \lambda = Q\sqrt{d}, \quad r = \floor{k/\lambda}, \quad
+  \eta = \frac{1}{\ln(d+2)}, \quad \xi = \frac{1}{\sqrt{\ln(d+2)}}.
+\]
+Construct disjoint hidden-omission groups of size $r$ just as in \cref{sec:lb-persistent} (each group has $k+d$ labels, pairwise disjoint $d$-omission sets; $rd/k \le \sqrt{d}/Q = o(1)$), so all $n$ requests are distinct. Set $z = e^{-1/c}$, $t = \floor{(1-\xi)kz}$, $h = k-t$, $\ell = \floor{k/d^2}$, and $h_0 = h - \ell \ge 1$.
+
+Divide the first $(1-\eta)n$ arrivals into epochs of length $b = W\ceil{\sqrt{\lambda}}$. At an epoch start, condition on the prior history and algorithm randomness. A designated arrival in the epoch belongs to any given group with probability at most $r/(\eta n)$ (since at least $\eta n$ items remain). Conditioned on its group, its $d$ omissions are uniform in the remaining pool of size $\ge k + d - rd$, which is contained in every old full path of that group. To reuse a cached depth-$h$ path, the request must in particular avoid all labels on that path's depth-$h_0$ ancestor, which happens with probability at most
+\[
+  \left(\frac{t + \ell}{k + d - rd}\right)^d \;\le\; \bigl[z(1 - \xi/2)\bigr]^d.
+\]
+Crucially, even if the cache stores many deep depth-$h$ branches under the same depth-$h_0$ ancestor, checking only depth-$h_0$ ancestors via \cref{lem:cap-survival} gives at most $C/(\ell+1)$ candidates across \emph{all} groups! Summing over all cached depth-$h_0$ ancestors, the conditional probability that the arrival can reuse \emph{any} cached depth-$h$ prefix is at most
+\[
+  \frac{r C}{\eta n (\ell + 1)} \bigl[z(1-\xi/2)\bigr]^d
+  \;=\; O_c\!\left(\frac{R d^{3/2}}{\eta}\right) e^{-d/c}(1-\xi/2)^d \;=\; o(1),
+\]
+because $e^{-d/c} \le 1/R$ and $\xi d \gg \ln d$. Within each epoch, expected same-group collisions are $\binom{b}{2}(r-1)/(n-1) = o(b)$ and $W = o(b)$, leaving $(1-o(1))n$ group-epoch pairs across the stream that must each compute at least $k - h + 1$ new nodes, so $\E[\cost] \ge (z - o(1))nk$. Meanwhile, offline balanced binary trees pay at most $k\ceil{n/r} + nd\ceil{\log_2 r} = (1+o(1))ndQ/\ln 2$. Dividing and setting $c = 1$ gives the normalized lower bound $\frac{\ln 2}{e} - o(1)$ for $(Q \ln R / k)\rho_C$, which together with \cref{prop:cap-paging} proves the entire lower bound of \cref{thm:cap-main}.
+\end{proof}
+
+\subsection{Capacity-Allocated Menu Upper Bound and Leaf-LRU Reduction}
+\label{sec:cap-ub}
+
+To match \cref{thm:cap-main}, we combine the soft-likelihood multi-cover predictor of \cref{app:constants-tail} with \emph{per-residual physical space budgeting} and a clean Sleator--Tarjan reduction to forced leaf-LRU.
+
+\begin{proof}[Proof Sketch of the Upper Bound in \cref{thm:cap-main} (full details in \cref{app:capacity})]
+If $C \ge nk$, invoke \cref{thm:main-persistent}; if $S = O(1)$, batch-exact DFS gives ratio $B = \Theta(k) = \Theta(k/S)$. Otherwise write $R' = S/J$, $v = \max(2, \ceil{\log_2\max(2, R')})$, $D = \max(2, \ceil{v^{1/8}})$, $\delta = 1/D$, and $L = \max(1, \floor{R'/v^{30}})$ (note that as $R' \to \infty$, $H_L \sim \ln R'$ and $LD/R' = o(1/\ln R')$).
+
+\begin{enumerate}
+  \item \emph{Warmup and anchor tree:} Serve the first $A = \ceil{k/J^3}$ batches via exact DFS (cost $\le AT$) and clear cache. Let $p = AW$ and $a = \floor{p/(1+\delta)}$. Compute an exact offline layout of all distinct types seen in the first $a$ arrivals (virtual size $\le T$), and reserve $\floor{C/3}$ physical slots for it; if its size exceeds $C/3$, fall back to serving those types on the fly (at most $O(nkT/C) = O(kT/S)$ extra cost).
+  \item \emph{Per-residual space budgets:} Partition the remaining stream into $(1+\delta)$-geometric phases, and sample residual levels $t_{j+1} = \min(k, \ceil{(1+\delta)t_j})$ from $t_0 = \ceil{k/J^8}$ ($\Delta_j = t_{j+1} - t_j$, total $N_t = O(D\ln J)$ levels). Draw a scale $s \in [2^{\ceil{\sqrt{J}}}, k/2^{\ceil{\sqrt{J}}}]$ with probability $\propto 1/s$. In each phase, sample $L$ posterior models from the soft-likelihood predictor (\cref{app:constants-tail}) with parameter $\eta = (L+1)^{-2}$, where each model picks $\ell$ anchors with prior $\propto 2^{-\ceil{s/D}\ell}$, computes their optimal layout, partitions it into blocks of $b = \floor{t/(s D^2)}$ rows, and projects each block by a shared random mask of rate $\lambda_t = (1-1/D)t/k$. By the posterior moment bound on $\ell$ and \cref{lem:entropy-cut}, the expected virtual node count $V_{e,j}$ of phase $e$'s level-$j$ menu satisfies
+  \[
+    \E[V_{e,j}] \;\le\; C_0 L T \left[1 + \frac{D^3}{Q}\frac{k}{t_j}\bigl(1 + \ln(k/t_j)\bigr)\right].
+  \]
+  At the start of phase $e$, flush the previous phase's menu and allocate $\floor{C p_j}$ physical slots to level $j$, where $p_j = \frac{1}{6}\bigl(w_j/\sum_i w_i + 1/N_t\bigr)$ with $w_j \approx \sqrt{\Delta_j/k}$ (summing to $C/3$, leaving $C/3 \ge k$ slots for the active request path). Whenever $V_{e,j} > C p_j$, simply drop level $j$'s menu for phase $e$.
+  \item \emph{Total expected cost:} Soft-likelihood misses across all phases contribute at most $O(kT/(Q H_L))$ (with exact leading constant $\ln 2 + o(1)$ when $R' \to \infty$ via \cref{lem:entropy-cut}). By Markov's inequality, dropping level $j$ whenever $V_{e,j} > C p_j$ adds expected suffix cost
+  \[
+    O\!\left(\frac{k T L}{S}\right) \sum_j \left[\frac{\Delta_j/k}{p_j} + \frac{D^3}{Q}\frac{(\Delta_j/t_j)(1+\ln(k/t_j))}{p_j}\right]
+    \;=\; O\!\left(\frac{k T L D}{S}\right),
+  \]
+  For the first sum use the square-root share and $\sum_j\sqrt{\Delta_j/k}=O(\sqrt D)$. For the second use $1/p_j\le6N_t=O(D(1+\ln J))$ and the left-endpoint integral estimate $\sum_j(\Delta_j/t_j)(1+\ln(k/t_j))=O((1+\ln J)^2)$. Its contribution inside the sum is $O(D^4(1+\ln J)^3/Q)=o(D)$ since $D=O(J^{1/8})$. Combining both terms gives competitive ratio $O\bigl(k/(Q H_L) + kLD/S\bigr) + o(k/Q^2)$, matching \cref{thm:cap-main} across the entire range of $S$, and derandomizing via anchor-prefix ranking exactly as in \cref{sec:cost-derand}.
+\end{enumerate}
+
+\paragraph{Reduction from controlled eviction to forced leaf-LRU.}
+For any fixed sequence of served paths, assign every ordered prefix node a unique page name, and unfold each served request $(x_1,\dots,x_k)$ into $2k$ page accesses: top-down $(x_1), (x_1,x_2), \dots, (x_1,\dots,x_k)$ followed immediately by bottom-up $(x_1,\dots,x_k), \dots, (x_1)$. Between requests, every ancestor was touched more recently than every descendant, so standard page-LRU of capacity $C \ge k$ always evicts the least recently used \emph{leaf}---behaving identically to leaf-LRU! Conversely, any controlled ancestor-closed strategy of capacity $C' < C$ ($C' \ge k$) already holds the full path after the top-down pass, so the bottom-up pass is free. Partitioning the unfolded sequence from empty cache into maximal segments of at most $C$ distinct pages (segment $i$ having $b_i$ pages; all but the last having $b_i = C$), standard Sleator--Tarjan paging comparison~\cite{SleatorTarjan85} gives without additive constants:
+\begin{equation}
+\label{eq:lru-comparison}
+  \cost_{\text{leaf-LRU}, C} \;\le\; \frac{C}{C - C'}\,\cost_{\text{controlled}, C'}.
+\end{equation}
+Simulating the controlled algorithm in host memory at virtual capacity $C' = \floor{C/2}$ (for $C \ge 2k$) loses at most a factor of $2$, preserving all asymptotic bounds; when $R = S/Q \to \infty$, setting $C' = \floor{C/(1+\ln R)}$ gives factor $1 + o(1)$ while keeping $\ln(C'/(nQ)) \sim \ln R$, preserving the general upper coefficient $\ln 2+o(1)$. For the sharper algorithm with revealed cuts the same comparison is applied in \cref{app:cap-identified}.
+\end{proof}
+
+\begin{remark}[Exact constant $1/4$ on $1 \ll S \ll Q$ and arbitrary windows]
+Proving the exact constant $1/4$ on $1 \ll S \ll Q$ for both controlled eviction and leaf-LRU requires a sharper one-sided menu size estimate $\E[(V_e - T)_+] = o(T)$ combined with a random DFS-preorder contiguous-interval retention rule (for controlled eviction) and a random-order working-set theorem for leaf-LRU (\cref{lem:lru-workingset} in \cref{app:capacity}). Both proofs appear in full in \cref{app:capacity}.
+\end{remark}
+
+\subsection{Batch Windows vs.\ Rolling Windows: Strict Separation}
+\label{sec:window-sep}
+
+In practice, serving engines often collect a fixed batch of $W$ prompts, process the entire batch, and only then read the next batch (\emph{batch window}, as in He~\S7.2), rather than refilling each buffer slot immediately upon completion (\emph{rolling window}). Under finite physical cache, does a rolling window strictly beat a fixed batch window?
+
+Define three explicit one-dimensional extremal constants for $a > 0$:
+\begin{align*}
+  K(a) &= \max_{j\in\mathbb Z_{\ge1}} \frac{j}{2(j+1)(1 + aj)}, \\
+  F(a) &= \max_{x > a} \left(1 - \frac{a}{x}\right)\bigl(1 - e^{-1/x}\bigr), \\
+  R(a) &= \frac{1}{2}\max_{u > 0} \left(\frac{u}{a+u}\right)^2\bigl(1 - e^{-2/u}\bigr).
+\end{align*}
+
+The index $j$ in $K(a)$ is an integer batch length. For example, $K(1/2)=1/6$, since $j/[(j+1)(j+2)]\le1/6$ is equivalent to $(j-1)(j-2)\ge0$, with equality at $j=1,2$.
+
+\begin{theorem}[Strict Batch vs.\ Rolling Window Separation; proved in \cref{app:capacity}]
+\label{thm:window-sep}
+Take a joint limit $k\to\infty$, $W\to\infty$, $B=\ceil{n/W}=\Theta(k)$, $C\ge k$, and $C/(kW)\to a\ge0$. Allow arbitrary overlap and multiplicities. The first two assertions take $a>0$.
+\begin{enumerate}
+  \item Under fixed \textbf{batch windows} with controlled eviction, the exact optimal competitive ratio is
+  \[
+    \frac{\rho_{\mathrm{batch}}}{B} \;\longrightarrow\; F(a),
+  \]
+  achieved at $x = 1/y$ where $y > 0$ is the unique root of $e^y + y = 1 + 1/a$.
+  \item Under \textbf{rolling windows} with controlled eviction, the optimal competitive ratio satisfies
+  \[
+    K(a) - o(1) \;\le\; \frac{\rho_C}{B} \;\le\; R(a) + o(1), \qquad\text{where}\quad R(a) \;<\; F(a) \quad\text{for all } a > 0.
+  \]
+  Moreover, as $a \to \infty$, $R(a) - K(a) = (1/6 + o(1))a^{-3}$; and on the disjoint-type paging subproblem, $\rho_{\rm col}/B\to K(a)$ for both controlled eviction and forced leaf-LRU, for deterministic and randomized algorithms on unknown fixed multisets.
+  \item When $C/(kW) \to 0$, the exact leading ratios under both controlled eviction and forced leaf-LRU are $B$ for batch windows versus $B/2$ for rolling windows---an asymptotic factor of two. The matching lower-bound examples here may repeat disjoint types.
+\end{enumerate}
+\end{theorem}
+
+Both diverging parameters matter. With $n=k$, $W=1$, $C=k$, the two window protocols coincide although $C/(kW)=1$. With $k=B=2$, $n=2W$, $C=2W$ and $W\to\infty$, every ratio divided by $B$ is at least $1/2$, while $F(1)\le\max_{x>1}(1-1/x)/x=1/4$. The proof in \cref{app:window-sep} combines replacement-selection runs with a bound for each prefix interval and accounts separately for repeated requests.

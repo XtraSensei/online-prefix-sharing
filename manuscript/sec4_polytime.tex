@@ -1,0 +1,215 @@
+\section{Joint Polynomial-Time Algorithms and Computational Barriers}
+\label{sec:polytime}
+
+The optimal algorithm of \cref{sec:tight-persistent} achieves $\Theta(k/J^2)$, but it explicitly tracks $M = \binom{2Ks/t}{2s}$ interval-deletion candidates per representative---exponential in $s = k^{\Theta(1)}$. Can an online algorithm run in \emph{joint polynomial time} $\poly(n,k)$ (with a fixed exponent independent of $k$) and still preserve both logarithmic factors on arbitrary overlapping multisets?
+
+This section answers that question up to a single iterated logarithm $\log\log k$, explains precisely where the remaining $\log\log k$ factor originates, closes the gap completely on small offline trees, and gives a randomized reduction from CLIQUE to specified threshold queries for the predictor of \cref{sec:tight-persistent}.
+
+\begin{theorem}[Main Joint Polynomial-Time Upper Bound]
+\label{thm:poly-general}
+Fix constants $0 < c_1 \le c_2 < \infty$, and write $J = \ceil{\log_2(k+1)}$. There exists a unified \textbf{deterministic} online algorithm running in $\poly(n,k)$ bit time such that, for every fixed multiset $I$ of unit-weight $k$-chunk requests with $c_1 k \le B = \ceil{n/W} \le c_2 k$,
+\[
+  \frac{\E_{\pi}[\cost(I)]}{T(I)} \;\le\; C_{c_1,c_2}\,\frac{k \log_2(J + 2)}{J^2}.
+\]
+The guarantee holds for arbitrary chunk overlap, arbitrary multiplicities, and arbitrary number of distinct types $m$.
+\end{theorem}
+
+\begin{intuitionbox}[Architecture of the Polynomial-Time Algorithm (\cref{fig:poly-arch})]
+How do we replace an exponential dictionary of $2^{k^{\Theta(1)}}$ candidates by a $\poly(n,k)$-time online procedure? Three ideas click together cleanly:
+\begin{enumerate}
+  \item \textbf{Ultra-long streams are already polynomial-time:} If $\log_2(n+1) \ge k^{1/32}$, then our subexponential-in-$k$ algorithm running in time $n^{O(1)} 2^{O_\varepsilon(k^\varepsilon)}$ (\cref{thm:subexp}, proved in \cref{app:subexp}) with $\varepsilon = 1/64$ satisfies $2^{O(k^{1/64})} \le (n+1)^{O(1)}$---so it \emph{already} runs in $\poly(n,k)$ time and achieves the exact tight bound $O(k/J^2)$!
+  \item \textbf{Short streams ($\log_2(n+1) < k^{1/32}$): Split into Big Cells vs.\ Small Cells.} After a short MST warmup, run a single large-radius random metric decomposition (radius $\le 2U = 2\floor{k^{1/4}}$). Any cell that accumulates $K_0 = \ceil{k J^2}$ distinct types is permanently promoted to a \emph{big cell}: there are at most $m/K_0$ big cells, so paying one length-$k$ root path per window for each big cell costs only $k B (m/K_0) = O(kT/J^2)$ across the entire stream, and within each window midpoint bisection pays only $O(UJ)$ per new type!
+  \item \textbf{Inside Small Cells: High-Girth Witness Graphs.} A small cell has fewer than $K_0 = \ceil{k J^2}$ types. Inside each small cell, we route types to local anchors and maintain a \emph{witness graph} over each anchor's $k$ labels. Whenever an arriving request misses every current deletion template (the anchor minus a $2r$-ball around a witness vertex) by more than $h$ labels, we insert a small clique of $2h$ missing labels into the witness graph (saturating any label after $D = \ceil{J^{10}}$ insertions). A red--blue random audit graph shows that every hard insertion adds an edge of distance $> r$, creating a high-girth graph with at most $O(|S|/h)$ edges---bounding hard misses per optimal class by $O(s/h)$! The only price paid for polynomial time is that keeping $2r$-ball volumes $(2hD)^{2r}$ below $k^{1/16}$ restricts $\log s \lesssim J / \log J$, yielding $\Theta(J / \log J)$ dyadic scales instead of $\Theta(J)$ and introducing the single $\log(J+2)$ factor.
+\end{enumerate}
+\end{intuitionbox}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={rectangle, rounded corners=3pt, draw=NavyBlue, fill=SoftTint, inner sep=6pt, align=center, font=\footnotesize},
+  bigbox/.style={rectangle, rounded corners=3pt, draw=ForestGreen, fill=ForestGreen!8, inner sep=6pt, align=center, font=\footnotesize},
+  smallbox/.style={rectangle, rounded corners=3pt, draw=AccentOrange, fill=WarmTint, inner sep=6pt, align=center, font=\footnotesize},
+  edge/.style={-Latex, thick, draw=black!75}
+]
+\node[box, text width=4.0cm] (in) at (0,0) {\textbf{Random-order stream}\\$n,k,W,\quad B=\Theta(k)$};
+\node[bigbox, anchor=north, text width=4.45cm] (long) at (-3.5,-1.50) {\textbf{Long stream}\\$\log_2(n+1)\ge k^{1/32}$\\Subexponential algorithm\\$O(k/J^2)$ competitive ratio};
+\node[box, anchor=north, text width=4.8cm] (short) at (2.85,-1.50) {\textbf{Short stream}\\$\log_2(n+1)<k^{1/32}$\\Warmup and random partition\\Cell diameter at most $2k^{1/4}$};
+\node[bigbox, anchor=north, text width=4.4cm] (bigc) at ($(short.south)+(-2.95,-1.00)$) {\textbf{Promoted cells}\\At least $K_0$ observed types\\Midpoint layout in each window\\$O(kT/J^2)$ total cost};
+\node[smallbox, anchor=north, text width=4.65cm] (smallc) at ($(short.south)+(2.95,-1.00)$) {\textbf{Small cells}\\Fewer than $K_0$ observed types\\Witness graph and shared masks\\$O(kT\log(J+2)/J^2)$ total cost};
+
+\draw[edge] (in.south) -- ++(0,-0.36) -| (long.north);
+\draw[edge] (in.south) -- ++(0,-0.36) -| (short.north);
+\draw[edge] (short.south) -- ++(0,-0.44) -| (bigc.north);
+\draw[edge] (short.south) -- ++(0,-0.44) -| (smallc.north);
+\end{tikzpicture}
+\caption{Architecture of the joint $\poly(n,k)$-time algorithm in \cref{thm:poly-general}. The promotion threshold is $K_0=\ceil{kJ^2}$. Long streams use the subexponential algorithm (\cref{thm:subexp}), while short streams split into big cells (amortized per window) and small cells (learned via high-girth witness graphs).}
+\label{fig:poly-arch}
+\end{figure}
+
+\subsection{Subexponential Black-Box and Short-Stream Reduction}
+\label{sec:poly-split}
+
+We first record the subexponential-in-$k$ deterministic theorem proved in full in \cref{app:subexp}.
+
+\begin{theorem}[Subexponential-Time Tight Deterministic Algorithm; proved in \cref{app:subexp}]
+\label{thm:subexp}
+For every fixed $\varepsilon > 0$ and $0 < c_1 \le c_2 < \infty$, there exists a deterministic online algorithm with running time $n^{O(1)} 2^{O_\varepsilon(k^\varepsilon)}$ that achieves competitive ratio $O_{\varepsilon, c_1, c_2}(k/J^2)$ for all inputs with $c_1 k \le B \le c_2 k$.
+\end{theorem}
+
+If $\log_2(n+1) \ge k^{1/32}$, invoke \cref{thm:subexp} with $\varepsilon = 1/64$. Then $k^\varepsilon \le \sqrt{\log_2(n+1)}$, so $2^{O_\varepsilon(k^\varepsilon)} \le (n+1)^{o(1)}$, making the total runtime $\poly(n,k)$ while achieving the exact tight ratio $O(k/J^2)$.
+
+Henceforth we assume the \emph{short-stream branch} $\log_2(n+1) < k^{1/32}$ (so $\ln m \le \ln n < k^{1/32}$) and sufficiently large $k$ (bounded $k$ is covered by constants). All logarithms in this section are base~$2$ unless written $\ln$. Fix an optimal trie of cost $T$ with depth-$(k-s)$ cuts $\calV_s$ ($q_s = |\calV_s|$ classes $A$, each with $|C_A| \ge k-s$ and diameter $\le s$), obeying $\sum_{s\text{ dyadic}} s q_s \le 2T$ by \cref{lem:dyadic-cut}. Set
+\[
+  z \;=\; \frac{J}{2 \cdot 10^6 \log(J+2)}, \qquad
+  \calS \;=\; \{2^i : z \le i \le 2z\}, \qquad
+  s_* \;=\; \max \calS.
+\]
+Then $|\calS| = \Theta(J / \log(J+2))$, $\min\calS$ exceeds every fixed polynomial in $J$, and $s_* < k^{1/32}$.
+
+\subsection{Large-Radius Partition and Big-Cell Window Batching}
+\label{sec:big-cells}
+
+\paragraph{Warmup and one-shot outer partition.}
+Serve the first $a = \min(n, W\ceil{B/J^6})$ requests window-by-window using the polynomial-time MST midpoint-bisection layout of \cref{lem:mst-layout} with block size $b = k$. Each warmup window costs $O(JT)$, so total warmup cost is $O((1 + B/J^6)JT) = O((J + k/J^5)T) = o(kT/J^2)$. Let the distinct types observed during warmup serve as \emph{outer centers}.
+
+Set outer radius bound $U = \floor{k^{1/4}}$ and $L_0 = \floor{U/(2s_*)} = \Omega(k^{7/32})$. Draw a uniform integer $\ell \in \{1,\dots,L_0\}$ and a uniform random permutation of the outer centers. Assign every request type $X$ (including warmup types) to the first outer center $R$ in the permutation satisfying $d(X, R) \le 2\ell s_*$; if none exists, $X$ is \emph{unassigned}. Every assigned cell has diameter at most $2U$. This outer partition is created once and shared across all scales $s \in \calS$.
+
+\begin{lemma}[Outer Partition Quality]
+\label{lem:outer-part}
+Conditioned on the warmup sample, for any scale $s \in \calS$ and any optimal class $A \in \calV_s$ that has at least one member in the warmup sample, the probability that $A$ fails to fall completely into a single outer cell is at most $\ln(m)/L_0$. Moreover, the expected total number of stream copies belonging to classes $A \in \calV_s$ completely missed by the warmup sample is at most $q_s n / (ea)$.
+\end{lemma}
+
+\begin{proof}
+Pick a warmup member $Y \in A$ and let $z_i$ be the number of outer centers within distance $(2i+1)s_*$ of $Y$ ($z_0 \ge 1$, $z_{L_0} \le m$). If the first outer center in the random permutation among those at distance $\le (2\ell+1)s_*$ lies within distance $(2\ell-1)s_*$ of $Y$, then by the triangle inequality and $\diam(A) \le s \le s_*$, every member of $A$ lies within $2\ell s_*$ of that center and no earlier center is within $2\ell s_*$ of any member of $A$, so all of $A$ enters that center's cell. Averaging over $\ell \in \{1,\dots,L_0\}$ and applying AM--GM gives success probability at least
+\[
+  \frac{1}{L_0}\sum_{\ell=1}^{L_0} \frac{z_{\ell-1}}{z_\ell}
+  \;\ge\; \left(\frac{z_0}{z_{L_0}}\right)^{1/L_0}
+  \;\ge\; m^{-1/L_0} \;\ge\; 1 - \frac{\ln m}{L_0}.
+\]
+For the second claim, a class with $v$ copies in the stream is missed by all $a$ warmup items with probability at most $(1-v/n)^a \le e^{-av/n}$, contributing expected copies $v e^{-av/n} \le n/(ea)$ since $\sup_{x \ge 0} x e^{-x} = 1/e$. Summing over $q_s$ classes completes the proof.
+\end{proof}
+
+\paragraph{Big-cell promotion and service.}
+Maintain the cumulative count of distinct types assigned to each outer cell (including warmup types). Once a cell reaches $K_0 = \ceil{k J^2}$ distinct types, permanently promote it to a \emph{big cell}; all other assigned cells are \emph{small cells}. Read the post-warmup stream in consecutive physical windows of $W$ requests; if a cell hits $K_0$ during a window, serve all its new types in that window as a big cell (repeat types always reuse their first layout at zero cost).
+
+\begin{lemma}[Big-Cell Total Cost]
+\label{lem:big-cells}
+Across the entire stream, serving all big cells costs at most
+\[
+  O\!\left(\frac{k B m}{K_0} + (1 + U J) m\right) \;=\; O\!\left(\frac{k T}{J^2}\right)
+\]
+deterministically for every arrival permutation.
+\end{lemma}
+
+\begin{proof}
+Whenever a big cell has $e > 0$ new first-occurrence types in a window, order them arbitrarily, group them into blocks of at most $k$ types, and run midpoint bisection (\cref{lem:mst-layout}) inside each block. The first block pays a root path of length $\le k$, and any extra blocks beyond the first satisfy $k(\ceil{e/k}-1) \le e$. Because the cell has diameter $\le 2U$, adjacent types have symmetric difference at most $4U$, so across $O(J)$ bisection levels the internal increments cost at most $O(UJe)$. Thus the window costs at most $k + O((1+UJ)e)$. Since distinct types belong to unique cells, at most $m/K_0$ cells ever become big, and each has at most $B$ nonempty windows. Summing over all big cells and windows gives $kBm/K_0 + O((1+UJ)m)$. Using $B = \Theta(k)$, $K_0 = \ceil{kJ^2}$, $U = k^{1/4}$, and $m \le T$ yields $O(kT/J^2)$.
+\end{proof}
+
+\subsection{Small Cells: High-Girth Witness Graphs and Shared Masks}
+\label{sec:small-cells}
+
+We first prove the core graph-theoretic lemma powering small-cell learning. Here graph distance is shortest-path distance ($\infty$ if disconnected), $\Ball_r(v)$ includes $v$, and unseen vertices are isolated.
+
+\begin{lemma}[High-Girth Witness Insertion Lemma]
+\label{lem:girth-witness}
+Consider a graph on an unknown vertex set $S$ that only gains edges over time. At certain designated steps, a subset $E \subseteq S$ is presented. Fix an integer $h \ge 8$ and $r \ge 4\ceil{\log(2+|S|)} + 4$. Call a step \emph{hard} if $|E| > h$ and every $v \in E$ satisfies $|E \setminus \Ball_{2r}(v)| \ge h$. At each hard step, there is a deterministic procedure (not knowing $S$) selecting at most $2h$ vertices of $E$ and connecting them into a clique such that, regardless of what other edges are inserted at other steps, the total number of hard steps is at most $C|S|/h$ for an absolute constant $C$.
+\end{lemma}
+
+\begin{proof}
+Set $u = \floor{h/4}$. At a hard step, if some $v \in E$ has at least $u$ vertices of $E$ inside $\Ball_r(v)$, pick $u$ such vertices together with $u$ vertices of $E \setminus \Ball_{2r}(v)$ (note that every pair between these two groups has current distance $> r$ by the triangle inequality). Otherwise, every vertex of $E$ has fewer than $u$ vertices of $E$ in its $r$-ball; pick $2u$ arbitrary vertices of $E$, so each chosen vertex has at least $u$ partners among the chosen $2u$ at distance $> r$. In either case, connect the $2u \le 2h$ chosen vertices into a clique.
+
+For analysis only, fix the entire realized graph sequence and draw two independent random subsets $R_{\mathrm{red}}, R_{\mathrm{blue}} \subseteq S$, each including every vertex independently with probability $1/u$. Build an auxiliary graph $H_{\mathrm{aux}}$ on $R_{\mathrm{red}} \cup R_{\mathrm{blue}}$ as follows: at each hard step, if the chosen $2u$ vertices contain a red vertex (in the first group, in Case~1) and a blue vertex at current distance $> r$ from it, add one such edge to $H_{\mathrm{aux}}$. The probability of adding an edge at a hard step is at least $(1 - (1-1/u)^u)^2 \ge (1-e^{-1})^2$, independent of the realized clique history.
+
+Because every old edge of $H_{\mathrm{aux}}$ is present in the real graph, every newly added edge connects two vertices whose distance in the prior $H_{\mathrm{aux}}$ exceeded $r$. Hence $H_{\mathrm{aux}}$ contains \emph{no cycle of length at most $r+1$} (consider the last edge added to any hypothetical short cycle). Any graph on $v'$ vertices with girth $> r+1$ and $r \ge 4\ceil{\log(2+|S|)}+4$ has at most $2v'$ edges: otherwise, iteratively peeling vertices of degree $\le 2$ leaves a nonempty subgraph of minimum degree $\ge 3$, and BFS to depth $\floor{r/2}$ without short cycles visits at least $2^{\floor{r/2}} > |S|$ distinct vertices, a contradiction. Taking expectation over $R_{\mathrm{red}}, R_{\mathrm{blue}}$,
+\[
+  (1-e^{-1})^2 \cdot (\#\text{hard steps}) \;\le\; \E[|E(H_{\mathrm{aux}})|] \;\le\; 2\,\E[|R_{\mathrm{red}} \cup R_{\mathrm{blue}}|] \;\le\; \frac{4|S|}{u}.
+\]
+Since $u = \floor{h/4}$, the number of hard steps is at most $C|S|/h$.
+\end{proof}
+
+\paragraph{Inner routing and witness graphs inside small cells.}
+In each outer cell that is still small after warmup, treat its warmup types as \emph{inner centers} (at most $K_0 = \ceil{k J^2}$ of them). For each scale $s \in \calS$, create $P = \ceil{k^{1/64}}$ independent \emph{inner tables}: each table draws an independent uniform permutation of the cell's inner centers and an integer $\ell' \in \{1,\dots,512\}$, routing every request in the cell to the first inner center $R$ at distance $\le 2\ell' s$. By \cref{lem:outer-part} with $K_0$ centers, any class $A \in \calV_s$ that survived the outer partition into a small cell and has a warmup member is captured intact by a given inner table with probability at least $K_0^{-1/512}$, so all $P$ inner tables fail with probability at most $\exp(-k^{\Omega(1)})$. A successful inner center $R$ satisfies $|S_A| = |R \setminus C_A| \le (2\cdot 512 + 1)s = 1025s$.
+
+At each inner center $R$, for each residual layer $1 \le j \le j_* = \ceil{3\log J}$, set
+\[
+  t_j = \ceil{k 2^{-j}}, \qquad
+  h_j = \floor{\frac{J}{256(j+4)}}, \qquad
+  D = \ceil{J^{10}}, \qquad
+  r_s = 4\ceil{\log(1026 s + 2)} + 4.
+\]
+Maintain a graph on the $k$ labels of $R$ (initially empty). Mark a label \emph{saturated} once it has participated in $D$ witness cliques; saturated labels are excluded from future cliques while their existing edges remain. At any checkpoint, define the base $U$ as $R$ minus all saturated labels, and form the templates $U$ and $U \setminus \Ball_{2r_s}(v)$ for every witness vertex $v$ seen so far. When a new post-warmup type $X$ arrives in a still-small cell and misses every template of $R$ by more than $h_j$ labels, insert a witness clique on $E = U \setminus X$ via \cref{lem:girth-witness}. Stop updating a cell once it is promoted to big.
+
+\paragraph{Why ball volumes and installation stay tiny.}
+Inside a still-small cell ($< K_0$ types), at most $2h_j K_0$ witness-label participations occur across all inner centers of one table, so at most $2h_j K_0 / D = O(k/J^7)$ labels are saturated in any center. Each vertex has degree at most $2h_j D$, so every $2r_s$-ball has size at most
+\[
+  V \;=\; (2h_j D + 2)^{2r_s + 2} \;\le\; k^{1/16},
+\]
+because $\log(2h_j D + 2) = O(\log J)$ and $r_s \le 8z + O(1) = O(J / \log J)$ by our choice of $z$! Thus every template loses at most $O(k/J^7) + k^{1/16} \ll t_j/4$ labels from length $k$.
+
+To install templates cheaply across \emph{all} still-small cells simultaneously without paying $k$ per small cell, build one global MST (\cref{lem:mst-layout}) over all inner centers in one table (length $\le T$), attach each center's base $U$, and hang each ball-complement template off $U$. Across all small cells, each first-time type enters at most one cell and one center, so active center-label pairs number at most $2 h_j m$, giving total symmetric-difference tree length $O(T + h_j m V)$ and $O(m(1+h_j))$ objects. Midpoint bisection (\cref{lem:mst-layout}) yields virtual cost $O(J^2 V T)$ per table. Generate $L = \ceil{k^{1/16}}$ global deletion masks per layer $j$ (each label deleted independently with probability $p_j = 2^{-j-3}$), project the entire template tree, and truncate surviving paths of length $\ge k - t_j$ to $k - t_j$. If a template misses $X$ by $\le h_j$ labels, a single mask deletes all missing labels with probability $\ge 2^{-J/256}$ while deleting $\le t_j/8$ extra labels in expectation (so $\ge 1/2$ conditional success by Markov); all $L$ masks fail with probability $\exp(-k^{\Omega(1)})$.
+
+\begin{proof}[Proof of the Randomized Bound in \cref{thm:poly-general}]
+After warmup, serve the first post-warmup window by MST layout, and serve the remaining stream in doubling phases $b = W, 2W, 4W, \dots$ (aligned with physical windows), picking a uniform checkpoint $i_b \in \{\floor{b/2},\dots,b-1\}$ and freezing all small-cell masked template menus across all $s \in \calS$ and layers $j$. Serve big cells via \cref{lem:big-cells}; for small-cell (or unassigned) new types, take the longest usable prefix across all menus and append remaining labels.
+
+Fix $s \in \calS$ and layer $j$. In sequential calibration, count an arriving first-time post-warmup type as a \emph{small-cell miss} if its cell is still small at the checkpoint and either it is unassigned or every inner table's templates miss it by $> h_j$. Summing: (i) warmup-missed classes ($O(q_s J^6)$ copies by \cref{lem:outer-part}), (ii) outer-partition failures ($m \ln(m)/L_0$ per-type), (iii) inner-table failures ($m \exp(-k^{\Omega(1)})$), and (iv) hard witness updates inside each successful class ($O(s/h_j)$ per class by \cref{lem:girth-witness}), the total expected calibration misses are
+\[
+  O\!\left(q_s J^6 + \frac{q_s s}{h_j} + m\!\left(\frac{\ln m}{L_0} + \exp(-k^{\Omega(1)})\right)\right).
+\]
+Notice that if a type is first-seen and still in a small cell at test time, it was also unseen and in a still-small cell at the past checkpoint (since cells only grow from small to big). By \cref{lem:exchangeability}, test-phase first-occurrence misses are at most twice the bound above. Summing over layers $j = 1,\dots,j_*$ via \cref{lem:telescoping} with $\sum_j t_{j-1}/h_j = O(k/J)$ and $\ln(m)/L_0 = O(k^{-3/16})$ yields, for every fixed $s \in \calS$, expected small-cell suffix cost
+\[
+  O\!\left(\frac{km}{J^3} + k J^6 q_s + \frac{k s q_s}{J} + k m k^{-1/8}\right).
+\]
+Because all scales $s \in \calS$ are offered simultaneously in the menu, the actual suffix cost is bounded by the average over $s \in \calS$. Using $\sum_{s\in\calS} s q_s \le 2T$, $|\calS| = \Theta(J/\log(J+2))$, and $\min \calS \gg J^8$, this average is
+\[
+  O\!\left(\frac{k T}{J \cdot |\calS|}\right) \;=\; O\!\left(\frac{k T \log(J+2)}{J^2}\right).
+\]
+Total virtual installation across $P = O(k^{1/64})$ inner tables, $L = O(k^{1/16})$ masks, $O(J)$ phases, and $O(J\log J)$ scales/layers is $O(k^{9/64} \poly(J) T) = o(kT/J^2)$. Adding warmup and big-cell costs (\cref{lem:big-cells}) gives the randomized $\poly(n,k)$-time bound.
+\end{proof}
+
+\subsection{Deterministic Polynomial-Time Implementation}
+\label{sec:poly-derand}
+
+\begin{proof}[Proof of Derandomization in \cref{thm:poly-general}]
+The long-stream branch (\cref{thm:subexp}) is already deterministic. For the short-stream branch, we compress the algorithm's random seed to $O(J \log(2+nk))$ bits and extract it in polynomial time from a warmup prefix ranking:
+\begin{enumerate}
+  \item \emph{Pairwise-independent permutations and limited-independence masks:} Let $\bbF = \bbF_{2^w}$ be the smallest binary extension field of size $F = 2^w \ge (2+nk)^{12}$ (found in $\poly(n,k)$ time by enumerating monic binary polynomials and testing irreducibility). Assign warmup centers priority keys via a random affine hash $a \cdot \mathrm{id} + b \in \bbF$ (pairwise independent). For any concentric balls with $g$ inner centers among $b$ outer centers: (i) for inner tables, the probability that an inner center gets the smallest key is $\Omega(g/b)$ by checking the top $F/(2b)$ interval and union-bounding other outer centers; (ii) for the outer table, writing $\delta = 1 - g/b$, testing an interval of relative length $\min(1, 1/(b\sqrt{\delta}))$ bounds failure probability by $O(\sqrt{\delta})$, which via Jensen's inequality gives outer failure $O(\sqrt{\ln(m)/L_0}) = k^{-\Omega(1)}$. Use pairwise-independent seeds across the $P$ inner tables (so second-moment failure is $O(K_0^{1/512}/P) = k^{-\Omega(1)}$), and generate each layer-$j$ mask via a degree-$h_j$ polynomial over $\bbF$ (giving $(h_j+1)$-wise independence across labels, preserving Markov's bound after conditioning on $h_j$ forced deletions) with pairwise-independent mask seeds across the $L$ masks (second-moment failure $O(2^{J/256}/k^{1/16})$). Different tables $i$ use $A + iB$ from two $O(J)$-dimensional seed vectors, requiring only $O(J \log(2+nk))$ total seed bits.
+  \item \emph{Extracting the seed from arrival order:} Serve the first window via MST layout and continue serving until at least $W$ requests and $m_0 = \ceil{k^{1/4}}$ distinct types have been revealed (cost $O(JT + km_0) = o(kT/J^2)$). As in \cref{sec:cost-derand}, conditioned on the unordered prefix of length $p-1$, the stopping request $X_p$, and the ordered suffix, the first $p-1$ requests remain uniformly permuted with at least $V \ge (p-1)_{m_0 - 2}$ distinguishable permutations, so $\log_2 V = \Omega(k^{1/4}\log(2+p)) \gg O(J\log(2+nk))$. Computing the multiset permutation rank modulo the seed space size takes $\poly(n,k)$ bit operations and biases each seed by at most a factor of $2$. Running the short-stream branch from empty logical state on the remaining suffix completes the deterministic $\poly(n,k)$-time proof. \qedhere
+\end{enumerate}
+\end{proof}
+
+\subsection{Exact Double-Logarithmic Regimes and Computational Obstacles}
+\label{sec:poly-extensions}
+
+Why did a single $\log(J+2)$ factor remain in \cref{thm:poly-general}? Three sharp results map the boundary around that factor:
+
+\begin{proposition}[Short-Radius Girth Barrier]
+\label{prop:short-radius}
+Inside a single anchor, shrinking the witness-graph radius of \cref{lem:girth-witness} down to $r = O(J/\log J)$ fails to preserve the $O(|S|/h)$ hard-update bound on a shared omission pool of size $|S| = k^{\Theta(1)}$ (for $h = \Theta(J)$, saturation $D = J^{10}$, and arbitrary insertion order).
+\end{proposition}
+
+\begin{proof}
+Set $v = \floor{k^{1/8}}$, $g = 4r+3$, and $d = \floor{\min(\sqrt{J}, v^{1/(4g)})} \to \infty$. A standard deletion-method random graph $G(v, d/v)$ yields a $v$-vertex graph $G$ with max degree $\le 4d$, $\ge vd/4$ edges, and girth $> g$. Replace each vertex $x$ by a disjoint block $P_x$ of $b = \ceil{h\sqrt{d}}$ anchor labels ($S = \bigcup_x P_x$, $|S| = vb < k$), and turn each edge $xy$ into a request omitting $P_x \cup P_y$. Any witness clique only connects labels within the two endpoint blocks of an edge. Before edge $xy$ arrives, every path between $P_x$ and $P_y$ projects to a walk of length $\ge g = 4r+3$ in $G - xy$, so no closed $2r$-ball can touch both $P_x$ and $P_y$. No label saturates (max degree $4d \ll D$), so every edge misses every template by at least $b > h$ labels, triggering $\ge vd/4$ hard updates---a ratio of $\Omega(\sqrt{d}) \to \infty$ times $|S|/h$.
+\end{proof}
+
+\begin{theorem}[Exact $O(k/J^2)$ in $\poly(n,k)$ Time for Small Offline Trees; proved in \cref{app:projection}]
+\label{thm:small-tree-poly}
+For any fixed $C_0 > 0$ and diagonal window constants $c_1 k \le B \le c_2 k$, there exists a randomized $\poly(n,k)$-time online algorithm achieving expected competitive ratio $O_{C_0}(k/J^2)$ on every unknown multiset satisfying $T \le C_0 k J$. Consequently, for any fixed $C > 0$, a $\poly(n,k)$-time randomized algorithm achieves $O_C(k/J^2)$ on all inputs with $m \le C k / J$ distinct types (even when $T$ is large, since $km \le C k^2/J \le kT/J^2$ whenever $T > C k J$).
+\end{theorem}
+
+The key idea behind \cref{thm:small-tree-poly} (\cref{app:projection}) is to replace the deterministic witness graph with \emph{independent counterfactual vertex projections} $P$ (keeping each label with probability $1/h$) on which each witness adds at most \emph{one} edge of bounded degree $D_j = O((j+4)2^j)$. Controlling endpoint-saturation correlations via single-coordinate orthogonal projections unlocks $\Theta(J/(j+4))$ scales per layer $j$, eliminating the $\log\log k$ loss under $T\le C_0 kJ$. Appendix~\ref{app:projection} bounds the global counter separately for each good scale and transfers that count to frozen tests.
+
+Finally, what about trying to compute the canonical multiplicative predictor of \cref{sec:tight-persistent} directly in polynomial time?
+
+\begin{theorem}[CLIQUE Hardness of the Multiplicative Predictor's Threshold Bit; proved in \cref{app:hardness}]
+\label{thm:threshold-hardness}
+Consider the separated-representative multiplicative-weights predictor of \cref{sec:predictor-persistent} run sequentially from arrival~$1$ on a single scale $s$. Suppose that on uniform random permutations of each fixed input multiset with $n=k$, $W=1$, a $\poly(n,k)$-time procedure answers either of the following tasks with probability at least $0.99$ for each specified rank (over the permutation and any procedure coins). A rank counts arrivals in the pooled sequence of six publicly identifiable boosting patterns. In the base construction each pattern is one request type; in the distinct construction it contains many types with fresh private labels.
+\begin{enumerate}
+  \item Decide at the specified rank $a$ whether the true predictor falls below its update threshold $1/h$.
+  \item Estimate the true usable weight $y$ at the specified rank to within additive error $1/(40h)$.
+\end{enumerate}
+Either guarantee implies $\mathrm{NP}\subseteq\mathrm{BPP}$. The reduction queries the bit at ranks $\nu-1,\nu$, or takes one additive estimate at rank $\nu$. The same hardness persists even when all $n = k$ requests are distinct and $T = O(k)$ (a regime where \cref{thm:small-tree-poly} achieves $O(k/J^2)$ via a completely different predictor).
+\end{theorem}
+
+\begin{remark}
+This is a randomized reduction for a specific predictor. The small-tree result uses a different predictor. Whether some polynomial-time online algorithm attains $O(k/J^2)$ on every overlapping multiset in the diagonal regime remains open.
+\end{remark}

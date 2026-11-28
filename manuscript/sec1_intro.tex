@@ -1,0 +1,185 @@
+\section{Introduction and Main Results}
+\label{sec:intro}
+
+\subsection{Motivation: Prefix Sharing in Modular LLM Serving}
+
+Modern large language model (LLM) inference engines---such as vLLM, SGLang, and commercial prompt-caching APIs---save substantial prefill computation by caching Key--Value (KV) states and reusing them through \emph{exact prefix matching}. When a prompt is assembled from modular, order-insensitive components---retrieved passages in Retrieval-Augmented Generation (RAG), tool schemas for agents, or few-shot exemplars---the system may permute those chunks before feeding them to the model. Two requests share computation on a chunk only if that chunk and \emph{every chunk preceding it} appear in the exact same order.
+
+In a foundational work, He~\cite{He26} showed that offline chunk ordering is equivalent to selecting a binary hierarchy over the requests, proved that any single static global ordering convention can be asymptotically suboptimal, and evaluated both online batching (\S7.2) and finite-capacity eviction (\S8) on real retrieval traces. In \S10.1 of~\cite{He26}, we study questions Q1 and Q3:
+\begin{enumerate}
+  \item[\textbf{Q1.}] \emph{Global ordering vs.\ free ordering:} What is the worst-case cost gap between restricting all requests to a single optimal global chunk order and allowing each request its own permutation?
+  \item[\textbf{Q3.}] \emph{Online prefix sharing with a lookahead window:} When requests arrive online and an algorithm may buffer at most $W$ pending requests before committing to a chunk permutation for each served request, what is the optimal competitive ratio against the omniscient offline prefix-trie optimum?
+\end{enumerate}
+
+The core difficulty of the online problem is \emph{irreversibility under partial information}. Once the engine computes a prompt layout $(x_1, x_2, \dots, x_k)$, every newly created prefix node $(x_1,\dots,x_i)$ is billed immediately. If a future request shares $k-1$ chunks with the current one, but the single omitted chunk was placed near the front of the layout, almost the entire cached prefix becomes unusable for the newcomer. Holding a lookahead window of $W$ pending requests lets the scheduler peek slightly into the future and batch overlapping requests together---but how much savings can a bounded lookahead window actually guarantee?
+
+\subsection{The Online Model and a Hand-Worked Example}
+\label{sec:six-node}
+
+He's \S7.2 experiment drains one fixed batch before opening the next. Our rolling protocol may refill one slot after a single service. We compare the two explicitly in \cref{sec:window-sep}. A request $X$ is an unordered set of distinct chunk labels, each carrying a positive weight $w(x) > 0$ (our primary focus is the \emph{unit-weight equal-length} case where $|X|=k$ and $w(x)=1$ for all $x$). A stream consists of $n$ requests from an unknown multiset $I$, where identical request sets may repeat arbitrarily.
+
+\begin{itemize}
+  \item \textbf{Rolling lookahead window.} The buffer starts empty and holds at most $W$ pending requests ($1 \le W \le n$). Initially up to $W$ requests are revealed. Whenever the algorithm serves one pending request $X$, it irrevocably commits to a permutation $(x_1,\dots,x_\ell)$ of $X$ and frees one buffer slot, allowing the next stream item to be revealed. At the end of the stream, all remaining pending requests must be served. We write $B = \ceil{n/W}$ for the number of window batches.
+  \item \textbf{Prefix-trie billing.} In the \emph{persistent cache} model, the cache starts containing only the root. Serving $(x_1,\dots,x_\ell)$ bills $w(x_i)$ for each prefix $(x_1,\dots,x_i)$ not yet present in the trie, after which that node remains cached forever. In the \emph{finite physical cache} model (\cref{sec:capacity}), at most $C \ge k$ non-root nodes may reside in an ancestor-closed cache at once, and evicted prefixes must be paid for again if needed later.
+  \item \textbf{Offline benchmark and strict competitive ratio.} The omniscient offline optimum $T = \OPT(I)$ knows the entire multiset $I$ in advance and freely chooses a permutation for each request (with global reordering allowed in the capacity model; by He's Theorem~7~\cite{He26}, capacity $C \ge k$ suffices for the offline optimum to achieve the persistent optimum $T$ via DFS traversal). We measure performance by the \emph{strict} competitive ratio $\inf_{\calA} \sup_{I} \E[\cost_{\calA}(I)] / \OPT(I)$, with no additive startup constants.
+\end{itemize}
+
+\begin{example}[A six-node hand-worked instance]
+\label{ex:six-node}
+Let $k=3$, unit weights, $W=2$, and consider four requests arriving in order $X, Y, X, Z$ where
+\[
+  X = \{a,b,c\},\qquad Y = \{a,e,f\},\qquad Z = \{a,b,d\}.
+\]
+Initially only $X$ and $Y$ are visible. Because six distinct labels $\{a,b,c,d,e,f\}$ appear in total, every valid trie must contain at least $6$ non-root nodes, so $T = \OPT(I) = 6$.
+\begin{itemize}
+  \item \emph{Smart prefix choice (cost $6$):} Serve $X$ as $(a,b,c)$ (cost $3$: nodes $a$, $ab$, $abc$). Reveal the second $X$. Serve $Y$ as $(a,e,f)$, reusing $(a)$ (cost $2$: $ae$, $aef$). Reveal $Z$. Reuse $(a,b,c)$ for the second $X$ (cost $0$). Finally serve $Z$ as $(a,b,d)$, reusing $(a)$ and $(a,b)$ (cost $1$: $abd$). Total cost: $3+2+0+1 = 6 = T$.
+  \item \emph{Unlucky early choice (cost $8$):} Had the algorithm instead served the first $X$ as $(c,a,b)$ (cost $3$), then $Y$ as $(a,e,f)$ cannot reuse $(a)$ at depth~1 (cost $3$), the second $X$ still costs $0$, and $Z$ as $(a,b,d)$ can only reuse $(a)$ from $Y$ (cost $2$). Total cost: $3+3+0+2 = 8$.
+\end{itemize}
+\Cref{fig:six-node} visualizes both tries side by side. Notice that even though $X$ and $Z$ share $\{a,b\}$, placing $c$ before $a$ and $b$ permanently strands the entire $(c,a,b)$ branch from helping $Z$.
+\end{example}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node/.style={circle, draw=NavyBlue, fill=SoftTint, minimum size=20pt, inner sep=1pt, font=\small\bfseries},
+  badnode/.style={circle, draw=AccentOrange, fill=WarmTint, minimum size=20pt, inner sep=1pt, font=\small\bfseries},
+  root/.style={rectangle, rounded corners=2pt, draw=black!70, fill=black!5, inner sep=4pt, font=\footnotesize\bfseries},
+  edge/.style={-Latex, thick, draw=black!70}
+]
+% Left: Optimal trie (6 nodes)
+\node[root] (r1) at (0,0) {root};
+\node[node] (a1) at (0,-1.05) {$a$};
+\node[node] (b1) at (-1.15,-2.1) {$b$};
+\node[node] (e1) at (1.15,-2.1) {$e$};
+\node[node] (c1) at (-1.85,-3.15) {$c$};
+\node[node] (d1) at (-0.45,-3.15) {$d$};
+\node[node] (f1) at (1.15,-3.15) {$f$};
+
+\draw[edge] (r1) -- (a1);
+\draw[edge] (a1) -- (b1);
+\draw[edge] (a1) -- (e1);
+\draw[edge] (b1) -- (c1);
+\draw[edge] (b1) -- (d1);
+\draw[edge] (e1) -- (f1);
+
+\node[font=\footnotesize, below=4pt of c1] {$X$ (twice)};
+\node[font=\footnotesize, below=4pt of d1] {$Z$};
+\node[font=\footnotesize, below=4pt of f1] {$Y$};
+\node[font=\small\bfseries, color=NavyBlue] at (0,-4.2) {(a) Good layout: 6 nodes ($=T$)};
+
+% Right: Suboptimal trie (8 nodes)
+\begin{scope}[xshift=7.2cm]
+\node[root] (r2) at (0,0) {root};
+\node[badnode] (c2) at (-1.5,-1.05) {$c$};
+\node[badnode] (a2) at (1.1,-1.05) {$a$};
+\node[badnode] (a2b) at (-1.5,-2.1) {$a$};
+\node[badnode] (b2) at (0.35,-2.1) {$b$};
+\node[badnode] (e2) at (1.85,-2.1) {$e$};
+\node[badnode] (b2b) at (-1.5,-3.15) {$b$};
+\node[badnode] (d2) at (0.35,-3.15) {$d$};
+\node[badnode] (f2) at (1.85,-3.15) {$f$};
+
+\draw[edge] (r2) -- (c2);
+\draw[edge] (r2) -- (a2);
+\draw[edge] (c2) -- (a2b);
+\draw[edge] (a2b) -- (b2b);
+\draw[edge] (a2) -- (b2);
+\draw[edge] (a2) -- (e2);
+\draw[edge] (b2) -- (d2);
+\draw[edge] (e2) -- (f2);
+
+\node[font=\footnotesize, below=4pt of b2b] {$X$ (twice)};
+\node[font=\footnotesize, below=4pt of d2] {$Z$};
+\node[font=\footnotesize, below=4pt of f2] {$Y$};
+\node[font=\small\bfseries, color=AccentOrange] at (0,-4.2) {(b) Bad first choice $(c,a,b)$: 8 nodes};
+\end{scope}
+\end{tikzpicture}
+\caption{Prefix tries for \cref{ex:six-node} ($X=\{a,b,c\}$, $Y=\{a,e,f\}$, $Z=\{a,b,d\}$). Placing the non-shared chunk $c$ at the root of $X$'s path prevents $Y$ and $Z$ from reusing $X$'s prefix, increasing the node count from $6$ to $8$.}
+\label{fig:six-node}
+\end{figure}
+
+\subsection{Overview of Main Results}
+\label{sec:overview-results}
+
+Write $B = \ceil{n/W}$, $J = \ceil{\log_2(k+1)}$, $Q = \ln k$, and $Q_0 = 1 + \ln k$ (asymptotically $J = \Theta(Q_0)$). Say that $B$ is in the \emph{diagonal regime} $B = \Theta(k)$ if $c_1 k \le B \le c_2 k$ for fixed constants $0 < c_1 \le c_2 < \infty$. \Cref{tab:master-summary} summarizes the main theorems proved in this monograph across all arrival models, computational regimes, cache capacities, and global-order restrictions.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.28}
+\caption{Master summary of competitive ratios and representation bounds established in this paper. Here $B = \ceil{n/W}$, $J = \ceil{\log_2(k+1)}$, $Q = \ln k$, $Q_0 = 1 + \ln k$, and $S = \min\{k, \max(1, C/n)\}$.}
+\label{tab:master-summary}
+\small
+\begin{tabular}{@{}p{5.0cm}p{5.9cm}l@{}}
+\toprule
+\textbf{Model / Regime} & \textbf{Tight Ratio or Established Bounds} & \textbf{Location} \\
+\midrule
+Adversarial order, $\le k$ chunks, positive integer weights &
+$\Theta(\min\{k, B\})$ (det.\ \& rand.; unit-weight descending chain gives lower bound) &
+\cref{sec:adv-baseline} \\
+Adversarial order, equal-length $k$, unit weight &
+Randomized optimal: $\Theta(\min\{B, k/Q_0\})$, even for distinct requests &
+\cref{sec:refinements}, \cref{app:adv-equal} \\
+Random order, equal-length $k$, unit weight, $B = \Theta(k)$ &
+$\rho=\Theta(k/J^2)$ for all three classes. For $(\ln k)^2\rho/k$, asymptotic bracket $[\ln 2/e,\ln 2]$; tail $\exp[-\Omega(k/J^2)]$ &
+\cref{sec:tight-persistent}, \cref{app:constants-tail} \\
+Random order, $B = \Theta(k)$, \textbf{joint $\poly(n,k)$ time} &
+Lower: $\Omega(k/J^2)$;\quad Upper (det.): $O(k \log(J+2)/J^2)$ on general inputs &
+\cref{sec:polytime} \\
+Same, $\poly(n,k)$ time, with $T = O(kJ)$ or $m = O(k/J)$ &
+Randomized $\poly(n,k)$ time closes gap to $O(k/J^2)$ &
+\cref{sec:poly-extensions}, \cref{app:projection} \\
+Canonical predictor's update bit at a boosting rank &
+A polynomial-time oracle would put $\mathrm{CLIQUE}$ in $\mathrm{BPP}$, even for $n=k$, $W=1$, distinct, $T=O(k)$ &
+\cref{sec:poly-extensions}, \cref{app:hardness} \\
+Public i.i.d.\ distribution, equal-length unit weight, all $W$ &
+$\Theta(\min\{B, k/Q_0^2\})$ for both $\E[\cost]/\E[T]$ and $\E[\cost/T]$ &
+\cref{sec:refinements}, \cref{app:iid} \\
+Finite cache $C \ge k$, $B=\Theta(k)$, controlled or leaf-LRU &
+$\Theta(k/S)$ for $1 \le S \le Q$ (exact const.\ $1/4$ on $1 \ll S \ll Q$); $\Theta(k/[Q(1+\ln(S/Q))])$ for $Q \le S \le k$ &
+\cref{sec:capacity}, \cref{app:capacity} \\
+Finite cache, $k,W\to\infty$, $B=\Theta(k)$, $C\ge k$, $C/(kW)\to a>0$ &
+Controlled eviction: batch $\rho/B\to F(a)$; rolling $K(a)-o(1)\le\rho/B\le R(a)+o(1)$, $R(a)<F(a)$ &
+\cref{sec:window-sep}, \cref{app:capacity} \\
+Single global priority order (He \S10.1, Q1) &
+$(k+1)/2 - 1/k + O(e^{-ck}/k)$ (upper: arbitrary weights; lower: distinct unit $k$-sets) &
+\cref{sec:single-order} \\
+$L$ offline global orders ($k$-sets, unit weight) &
+$\Theta(\max\{1, k/(1+\ln L)\})$; for fixed $k\ge3$, exact $G_L=T$ on $n$-streams needs $\Theta_k(1+\ln n)$ orders &
+\cref{sec:multi-order} \\
+Finite exact games ($n \in \{2,3,4\}$) \& fixed $n,W<n$ &
+Exact rational minimax certificates; $B - \rhorand(n,k,W) = \Theta_{n,W}(k^{-1/2})$ &
+\cref{sec:finite-games}, \cref{app:finite} \\
+\bottomrule
+\end{tabular}
+\end{table}
+For the unrestricted persistent model these bounds permit different lower and upper subsequential limits of $(\ln k)^2\rho/k$. Existence or identification of a common limit is open.
+
+\subsection{Technical Highlights: Where Do the Two Logarithms Come From?}
+\label{sec:tech-highlights}
+
+Before diving into formal proofs, we offer a reader-friendly roadmap of the five core ideas powering the entire paper.
+
+\begin{intuitionbox}[Why the tight random-order answer is $\Theta(k/\log^2 k)$, not $\Theta(\log B)$ or $\Theta(k)$]
+On adversarial variable-length inputs, a lookahead window of size $W$ offers no logarithmic rescue once $B = \ceil{n/W} \ge k$: a descending chain that deletes one random chunk every $W$ arrivals forces ratio $\Theta(\min\{k, B\})$ (\cref{thm:adv-persistent}). Even if we fix every request to have length $k$ and shuffle the entire stream uniformly at random, fixing $n, W$ and letting $k \to \infty$ drives the competitive ratio arbitrarily close to $B$!
+
+Why, then, does the diagonal regime $B = \Theta(k)$ drop by \emph{two} logarithmic factors to $\Theta(k/\ln^2 k)$---and no further?
+\begin{enumerate}
+  \item \textbf{First logarithm (Learning from history):} An online algorithm does not know the optimal trie, so it maintains a weighted distribution over candidate prefixes generated from past requests. Using multiplicative weights with multiplier $h = k^{\Theta(1)}$, each bad prediction decreases a KL-divergence potential by $\Omega((\ln h)/b)$. Because $\ln h = \Theta(\ln k)$, the algorithm saves its \emph{first} $\ln k$ factor compared to paying for every mismatch.
+  \item \textbf{Second logarithm (Amortizing across depths of the offline trie):} Let $q_s$ be the number of nodes at depth $k-s$ in an optimal trie. Because node counts are non-decreasing with depth, assigning the $s/2$ levels directly below depth $k-s$ to each dyadic residual $s$ gives $\sum_{s\text{ dyadic}} s q_s \le 2T$ (\cref{lem:dyadic-cut}). Averaging uniformly over $\Theta(\ln k)$ dyadic scales $s \in [k^{1/3}, k^{2/3}]$ yields $\E_s[s q_s] = O(T/\ln k)$---saving the \emph{second} $\ln k$ factor!
+  \item \textbf{Matching lower bound (Hidden omissions on a balanced binary tree):} Partition requests into disjoint groups of size $r \approx k/\ln^2 k$, where each group has a $k+d$ universe ($d = \Theta(\ln k)$) and each request omits a secret disjoint $d$-subset. Offline places each request's omitted chunks on the sibling subtrees along its root-to-leaf path in a balanced binary tree of height $\ceil{\log_2 r}$, paying only $k + dr\ceil{\log_2 r} = O(k)$ per group (total $O(nk/r)$). Online, because the omitted $d$-set is hidden until the request arrives, any previously built depth-$\ceil{k/2}$ prefix avoids the $d$ omissions with probability at most $(2/3)^d \ll 1/r$. Thus almost every group must write a fresh $\Omega(k)$ suffix, paying $\Omega(nk)$ in total---ratio $\Omega(r) = \Omega(k/\ln^2 k)$.
+\end{enumerate}
+\end{intuitionbox}
+
+Two additional conceptual breakthroughs bridge the remaining pillars of the paper:
+\begin{itemize}
+  \item \textbf{Bridging into polynomial time (\cref{sec:polytime}):} The information-theoretic predictor in \cref{sec:tight-persistent} tracks $M = \binom{2Ks/t}{2s}$ interval-deletion candidates per anchor, which is exponential in $s$---and in fact \cref{thm:threshold-hardness} shows that a polynomial-time oracle for its update bit at specified boosting ranks would decide CLIQUE with bounded error. To bypass this barrier in $\poly(n,k)$ time, we first observe that on ultra-long streams ($\log n \ge k^{1/32}$), a subexponential $n^{O(1)} 2^{O(k^{1/64})}$ algorithm is \emph{already} jointly polynomial in $(n,k)$! On short streams ($\log n < k^{1/32}$), we apply one large-radius random metric decomposition to split the input into cells of diameter $O(k^{1/4})$. \emph{Big cells} (exceeding $K_0 = \ceil{k J^2}$ distinct types) are cheap enough to serve window-by-window via midpoint-bisection tries. \emph{Small cells} are served by a polynomial-time \emph{high-girth witness graph} whose $2r$-balls serve as deletion templates; only the volume constraint $(2hD)^{2r} \le k^{1/16}$ restricts the number of available scales from $\Theta(J)$ to $\Theta(J/\log J)$, leaving just a single $\log(J+2) = \log\log k$ gap.
+  \item \textbf{Physical cache capacity and window separation (\cref{sec:capacity}):} When physical cache holds $C \ge k$ nodes, we uncover a sharp phase transition at $S = C/n \approx \ln k$. Below $\ln k$, cache capacity dominates and the optimal ratio is $\Theta(k/S)$ (with exact constant $1/4$ on $1 \ll S \ll \ln k$); above $\ln k$, the cache begins to store deep shared prefixes and transitions smoothly to $\Theta(k/[\ln k(1+\ln(S/\ln k))])$, recovering $\Theta(k/\ln^2 k)$ at $S = k$. A clean path-unfolding argument reduces forced \emph{leaf-LRU} to controlled eviction via Sleator--Tarjan paging comparison, and a renewal-process analysis gives a strictly smaller rolling upper constant under controlled eviction when $k,W\to\infty$, $B=\Theta(k)$, $C\ge k$ and $C/(kW)\to a>0$.
+\end{itemize}
+
+\subsection{Related Work and Honest Scope Boundaries}
+
+\paragraph{Related literature.}
+Our starting point is He~\cite{He26}, who proved the offline binary-hierarchy identity $T = \min_H D(H)$ (\S3), evaluated fixed-batch online ordering (\S7.2) and finite-capacity LRU (\S8), and posed the global-order and online competitive-ratio problems (\S10.1). On the offline side, the unit-weight problem is equivalent to the Minimum Steiner Arborescence problem on a directed hypercube, studied via parameterized exact algorithms by Mahapatra, Narayanan, and Narayanaswamy~\cite{Mahapatra21}; accordingly, we do not claim offline equivalence or exponential-time DP as new contributions. In LLM serving systems, CacheWeaver~\cite{CacheWeaver26} and KaleidoKV~\cite{KaleidoKV26} optimize evidence ordering for known prefix caches or offline RAG batches, PEEK~\cite{PEEK26} co-designs queue-informed scheduling and eviction, and Wu, Silwal, and Zhang~\cite{WuSilwalZhang26} give competitive analyses for KV-cache eviction and multi-worker routing with fixed token paths. Our model differs by requiring each online request to decide its \emph{internal chunk permutation} under prefix-trie billing. Technically, our online learning analyses draw inspiration from random-order set cover~\cite{GuptaKehneLevin21}, list-prediction mistake bounds~\cite{Joshi26}, classical reordering buffer management~\cite{AvigdorRabani13,Esfandiari14}, Sleator--Tarjan paging~\cite{SleatorTarjan85}, replacement-selection run generation~\cite{Bender15}, and sequence covering arrays~\cite{Chee13}.
+
+\paragraph{Scope boundaries.}
+We keep every claim strictly tied to its exact hypotheses. All theoretical results are proved for the prefix-node billing model (unit weights unless explicitly stated otherwise). The nine BEIR retrieval traces in \cref{sec:empirical} establish exact instance-level upper bounds on those nine multisets under original token weights; translating prefix-node counts to wall-clock GPU latency requires hardware-specific system modeling. As summarized in \cref{sec:open-problems}, eliminating the remaining $\log\log k$ factor in general $\poly(n,k)$ time, tightening the general leading constant within $[\ln 2/e, \ln 2]$, closing the weighted diagonal regime, and analyzing finite cache against a window-restricted offline benchmark remain genuinely open.

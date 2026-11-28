@@ -1,0 +1,218 @@
+\section{Preliminaries, Structural Tools, and Adversarial Baselines}
+\label{sec:prelims}
+
+This section establishes the exact mathematical protocol and develops four workhorse tools reused throughout the monograph: He's offline hierarchy identity (\cref{sec:he-identity}), dyadic level-cut budgeting (\cref{sec:level-cuts}), historical checkpoint exchangeability (\cref{sec:exchangeability}), and telescoping virtual-menu accounting (\cref{sec:virtual-menus}). We close in \cref{sec:adv-baseline} with the tight adversarial-order baseline $\Theta(\min\{k,B\})$ and the finite-cache benchmark separation.
+
+\subsection{Formal Protocol, Denominators, and Quantifiers}
+\label{sec:protocol}
+
+Each chunk carries a label $x \in \calU$ and a positive weight $w(x) > 0$. A request $X \subseteq \calU$ is a finite unordered set of distinct labels. An input is a multiset $I$ of $n$ requests containing $m$ distinct request types. When an algorithm serves $X$ using permutation $(x_1,\dots,x_\ell)$, the resulting prefix nodes are $(x_1), (x_1,x_2), \dots, (x_1,\dots,x_\ell)$. Note that $(a,b)$ and $(b,a)$ are distinct nodes: paying for $(b)$ does not make $(a,b)$ free.
+
+For unit-weight, equal-length inputs, bit-time bounds use comparable labels encoded in $\{1,\ldots,nk\}$, each occupying $O(\log(2+nk))$ bits. Revealed cut identifiers, where present, can likewise use integer names in $[nk]$ per cut; a capacity parameter may be supplied capped at $nk$. With arbitrary strings one can store the original labels in an online dictionary, compare them lexicographically when a tie has to be broken, and include the total input bit length in the polynomial bound.
+
+\paragraph{Lookahead buffer.}
+The algorithm knows $n, k, W$ (and $C$ in \cref{sec:capacity}) and may remember all past requests and layouts. Initially up to $W$ items are revealed into the buffer. Serving any buffered item irrevocably fixes its permutation and frees one slot, allowing the next item to be revealed; at the end of the stream the buffer is drained. He's experiment in \S7.2 uses consecutive fixed batches. We study this protocol and its rolling extension in connection with Q3 of He \S10.1; Q1 concerns global orders~\cite{He26}. Any fixed-batch policy (partitioning the stream into $B = \ceil{n/W}$ consecutive batches of size at most $W$ and draining each batch before peeking at the next) is a valid rolling-window policy, whereas a rolling window may hold items across batch boundaries.
+
+\paragraph{Persistent vs.\ capacity cost.}
+In the persistent model, the trie starts with only the root, each newly created node pays the weight of its terminal label once, and all nodes persist forever. Thus total persistent cost depends only on the final set of chosen permutations, not the order in which requests were served---though the \emph{revelation order} determines what information is available when each permutation is chosen. Moreover, repeating an already-seen request type can always reuse its first layout at zero additional cost, so $T = \OPT(I)$ depends only on the $m$ distinct types in $I$. For equal-length unit-weight requests ($|X|=k$, $w \equiv 1$), the first type contributes $k$ non-root nodes and every subsequent distinct type contributes at least one new depth-$k$ leaf (since two distinct $k$-sets cannot share a depth-$k$ path), giving the fundamental sanity bounds
+\begin{equation}
+\label{eq:T-basic}
+  \max(k, m) \le k + m - 1 \le T \le k m.
+\end{equation}
+
+\paragraph{Arrival models and strict competitive ratio.}
+In our primary \emph{random-order} model, a multiset $I$ is fixed in advance, its $n$ copies are temporarily labeled $1,\dots,n$, a uniformly random permutation $\pi \in S_n$ is drawn, and the labels are erased so identical copies are indistinguishable. Letting $\xi$ denote the algorithm's independent internal randomness, the strict competitive ratio is
+\begin{equation}
+\label{eq:cr-def}
+  \rho \;=\; \inf_{\calA} \sup_{I:\, T(I) > 0} \frac{\E_{\pi,\xi}[\cost(\calA, \pi I; \xi)]}{T(I)}.
+\end{equation}
+We write $\rhodet$, $\rhorand$, and $\rhodist$ for deterministic algorithms, randomized algorithms, and randomized algorithms restricted to inputs with all $n$ requests distinct ($m=n$), respectively. Note the quantifier order: an upper bound exhibits a single algorithm $\calA$ working for every fixed $I$; a lower bound fixes, for each allowed $\calA$, a single hard multiset $I$ (which may depend on $\calA$, but is fixed before $\pi$ and $\xi$ are drawn). By the distributional averaging argument underlying Yao's principle~\cite{Yao77}, averaging over a distribution on multisets $I$ with $T(I) \le D$ deterministically and average online cost at least $L$ guarantees a fixed $I$ with ratio at least $L/D$.
+
+In the \emph{oblivious adversarial} model, an ordered sequence is fixed before $\xi$ is drawn. In the \emph{i.i.d.\ arrival} model (\cref{sec:refinements}, \cref{app:iid}), each request is drawn independently from a fixed distribution, so $T(I)$ is itself random; we report both $\E[\cost]/\E[T]$ and $\E[\cost/T]$ separately.
+
+\subsection{He's Hierarchical Structure Theorem and Small-Batch DP}
+\label{sec:he-identity}
+
+For any nonempty subset $S \subseteq \{1,\dots,m\}$ of distinct request types, let $C(S) = \bigcap_{i \in S} X_i$ be their common intersection and $w(D) = \sum_{x \in D} w(x)$. Let $H$ be any full binary tree whose leaves are labeled $1,\dots,m$; write $S_v$ for the leaf set under node $v$, with virtual root-parent intersection $C(S_{\mathrm{par}(\mathrm{root})}) = \emptyset$.
+
+\begin{lemma}[He's Structure Identity~\cite{He26}]
+\label{lem:he-identity}
+For every input with $m$ distinct request types and positive weights $w$,
+\[
+  T \;=\; \min_{H} D(H), \qquad\text{where}\quad
+  D(H) \;=\; \sum_{i=1}^{m} w(X_i) - \sum_{v\text{ internal in }H} w(C(S_v)).
+\]
+In the equal-length unit-weight case, writing $r_v = k - |C(S_v)|$ for the residual of node $v$, this simplifies to
+\[
+  T \;=\; k + \min_{H} \sum_{v\text{ internal in }H} r_v.
+\]
+\end{lemma}
+
+\begin{proof}
+Given any full binary hierarchy $H$, construct a permutation for leaf $i$ by walking root-to-leaf and appending the labels in $C(S_v) \setminus C(S_{\mathrm{par}(v)})$ in a fixed order at each node $v$. Because $C(S_{\mathrm{par}(v)}) \subseteq C(S_v)$, these increments are disjoint and their union at leaf $i$ is $X_i$. Billing each node's increment separately yields
+\[
+  \sum_{v} w(C(S_v)) - \sum_{v \neq \mathrm{root}} w(C(S_{\mathrm{par}(v)}))
+  \;=\; \sum_{i=1}^{m} w(X_i) - \sum_{v\text{ internal}} w(C(S_v)) \;=\; D(H),
+\]
+since each internal node has two children (counted once positively, twice negatively) and each leaf has none. Inserting these strings into a trie can only merge equal prefixes, so $T \le D(H)$.
+
+Conversely, take any optimal trie. Each trie node defines a cluster of requests passing through it; any two clusters are either disjoint or nested. Merging identical clusters, adding singleton leaves, and arbitrarily binarizing multi-way branchings produces a full binary hierarchy $H$ containing every original cluster. Fix a single label $x$. The trie nodes terminating in $x$ have pairwise disjoint clusters (as $x$ appears at most once per request) covering all leaves requiring $x$. The maximal clusters in $H$ consisting entirely of leaves requiring $x$ are also pairwise disjoint, and every original $x$-cluster lies inside some maximal one. Hence the trie has at least as many $x$-nodes as there are maximal $x$-clusters in $H$---which is precisely the number of times the top-down $H$-construction appends $x$. Multiplying by $w(x)$ and summing over $x$ yields $T \ge D(H)$. The unit-weight formula follows from $m-1$ internal nodes: $km - \sum_{v\text{ int}}(k - r_v) = k + \sum_{v\text{ int}} r_v$.
+\end{proof}
+
+\begin{remark}[Exact small-batch dynamic programming]
+\label{rem:small-batch-dp}
+By \cref{lem:he-identity}, maximizing $F(S) = w(C(S)) + \max_{\emptyset \neq A \subsetneq S} \{F(A) + F(S \setminus A)\}$ with $F(\{i\}) = 0$ computes $T$ exactly on a batch of $m$ distinct requests in $O(3^m)$ subset-partition operations (plus set operations)~\cite{He26}. This suffices for our information-theoretic warmups, but cannot give $\poly(n,k)$ runtime when $W$ is large---motivating \cref{sec:polytime}.
+\end{remark}
+
+\subsection{Level-Cut Budgeting and the MST Layout Certificate}
+\label{sec:level-cuts}
+
+From now until \cref{sec:adv-baseline}, assume equal-length unit-weight requests ($|X|=k$, $w \equiv 1$). Equip $k$-sets with the metric
+\[
+  d(X, Y) \;=\; |X \setminus Y| \;=\; k - |X \cap Y| \;=\; \frac{1}{2}|X \triangle Y|,
+\]
+which clearly satisfies symmetry and the triangle inequality.
+
+\begin{lemma}[Dyadic Level-Cut Budget]
+\label{lem:dyadic-cut}
+In any optimal prefix trie of cost $T$, let $q_s$ be the number of nodes at depth $k - s$ ($1 \le s \le k$). Then $q_s \le m$, $s q_s \le T$, and for any set $\calS$ of distinct powers of two in $[1, k]$,
+\[
+  \sum_{s \in \calS} s q_s \;\le\; 2T, \qquad\text{hence}\quad \frac{1}{|\calS|} \sum_{s \in \calS} s q_s \;\le\; \frac{2T}{|\calS|}.
+\]
+\end{lemma}
+
+\begin{proof}
+Every leaf lies at depth $k$, so each node of depth $< k$ has at least one child and distinct parents have distinct children; thus the level width is non-decreasing with depth. For a dyadic $s \ge 2$, the $s/2$ levels at depths $k-s+1, \dots, k-s/2$ each contain at least $q_s$ nodes, and these depth bands are pairwise disjoint across distinct powers of two (for $s=1$, depth $k$ alone contributes $q_1 \le T$, or include depth $k$ with factor $1/2$). Summing yields $\frac{1}{2}\sum_{s \in \calS} s q_s \le T$. Independently, picking one length-$s$ tail path below each depth-$(k-s)$ node gives $q_s$ edge-disjoint paths of length $s$, so $s q_s \le T$.
+\end{proof}
+
+To pin down exact leading constants (\cref{sec:refinements}, \cref{sec:capacity}), we also record the sharper \emph{entropy cut budget} on an optimal binary hierarchy $H$ with virtual root-parent residual $r_{\mathrm{par}(\mathrm{root})} = k$. For each integer $0 \le s < k$, define the \emph{integer cut} $\calV_s = \{v \in H : r_v \le s < r_{\mathrm{par}(v)}\}$, its size $q_s = |\calV_s|$, and its residual sum $E(s) = \sum_{v \in \calV_s} r_v$.
+
+\begin{lemma}[Entropy Budget on Integer Cuts]
+\label{lem:entropy-cut}
+In any optimal binary hierarchy of cost $T$, $\sum_{s=0}^{k-1} q_s = T$, $s q_s \le T$, and for every $s_- \to \infty$,
+\[
+  \sum_{s=s_-}^{k-1} \frac{E(s)}{s} \;\le\; \bigl(1 + O(1/s_-)\bigr) \sum_{v:\, r_v > 0} r_v \ln\!\frac{r_{\mathrm{par}(v)}}{r_v} \;\le\; (1 + o(1))\, T \ln 2.
+\]
+\end{lemma}
+
+\begin{proof}
+Each node $v$ appears in exactly $r_{\mathrm{par}(v)} - r_v$ cuts $\calV_s$ (for $r_v \le s < r_{\mathrm{par}(v)}$), so $\sum_{s=0}^{k-1} q_s = \sum_v (r_{\mathrm{par}(v)} - r_v) = k + \sum_{v\text{ int}} r_v = T$ (the root's virtual edge contributes $k - r_{\mathrm{root}}$ and each internal node splits its residual among two children). For $s \ge s_-$, bounding $1/s \le (1 + O(1/s_-))\int_s^{s+1} dx/x$ gives the first inequality. For the second, if an internal node has residual $R$ and children with residuals $x, y$ ($z = x+y$), concavity of entropy yields
+\[
+  x \ln\frac{R}{x} + y \ln\frac{R}{y} \;\le\; z \ln\frac{R}{z} + z \ln 2 \;\le\; R - z + z \ln 2,
+\]
+using $\ln(R/z) \le R/z - 1$ (with $0\ln 0 = 0$). Summing over all internal nodes cancels child terms against parent terms, leaving $(\ln 2)\sum_{v\text{ int}} r_v + (1-\ln 2) r_{\mathrm{root}}$. Adding the virtual root edge $r_{\mathrm{root}}\ln(k/r_{\mathrm{root}})$, the $r_{\mathrm{root}}$ terms sum to $r_{\mathrm{root}}[\ln(k/r_{\mathrm{root}}) + 1 - \ln 2]$, which achieves its maximum $k/2 < k\ln 2$ at $r_{\mathrm{root}} = k/2$. Combining with $T = k + \sum_{v\text{ int}} r_v$ yields $(1+o(1))T\ln 2$.
+\end{proof}
+
+Finally, we record a fast polynomial-time method for organizing any subset of anchor requests (or masked projections thereof) into a cheap shared prefix tree, which we use repeatedly in \cref{sec:polytime,sec:capacity}.
+
+\begin{lemma}[MST Midpoint-Bisection Layout]
+\label{lem:mst-layout}
+Given any $j \ge 1$ distinct $k$-sets from an instance of offline optimum $T$, let $M$ be the weight of their minimum spanning tree under metric $d(X,Y) = |X\setminus Y|$. Then $k + M \le T$. Moreover, ordering the $j$ sets by first-visit DFS traversal of this MST and grouping them into blocks of at most $b$ sets ($1 \le b \le k$) yields a polynomial-time prefix layout of total node count at most
+\[
+  k \ceil{j/b} + 2\ceil{\log_2 \min(j, b)}\, M.
+\]
+The same bound holds after projecting every block onto any subset of retained labels (removing a common deletion mask) and truncating each path to any prefix length.
+\end{lemma}
+
+\begin{proof}
+In an optimal binary hierarchy over the $j$ sets (cost $\le T$), connect one leaf from the left subtree to one leaf from the right subtree at each internal node $v$. These $j-1$ edges form a spanning tree, and each edge has $d$-weight at most $r_v$; summing via \cref{lem:he-identity} gives $M \le T - k$. A DFS tour of the MST skipping revisits has adjacent $d$-sum at most $2M$ by the triangle inequality. Inside each block of size at most $b$, recursively bisect by midpoint. For any contiguous subinterval, every label missing from the interval's common intersection was removed across at least one adjacent pair, so the interval's residual is at most its adjacent $d$-sum. At each recursion depth ($\le \ceil{\log_2 \min(j,b)}$ levels), intervals are disjoint, so the sum of internal residuals across all blocks is at most $2\ceil{\log_2 \min(j,b)} M$, plus $k$ startup nodes per block. Uniformly deleting labels in a block maps every surviving non-root node to the image of an undeleted original edge, and truncation only deletes nodes, so neither operation increases trie size.
+\end{proof}
+
+\subsection{Exchangeability via Disjoint Historical Checkpoints}
+\label{sec:exchangeability}
+
+How do we turn a bound on \emph{sequential prediction errors} (mistakes made step by step as items arrive) into a bound on \emph{actual online service cost} inside a rolling window without peeking at the future? The answer is a simple doubling-block checkpoint trick.
+
+\begin{lemma}[Disjoint-Checkpoint Exchangeability]
+\label{lem:exchangeability}
+Fix any input multiset $I$ of $n$ items and any independent randomness, and let $\pi$ be a uniform random permutation of $I$. Let $\calF_i$ be the $\sigma$-algebra generated by the first $i$ revealed items $(X_1,\dots,X_i)$ and the independent randomness. For any non-negative function $f_i(x)$ determined by $\calF_i$, and any future position $u > i$,
+\[
+  \E\bigl[f_i(X_u) \mid \calF_i\bigr] \;=\; \E\bigl[f_i(X_{i+1}) \mid \calF_i\bigr].
+\]
+Consequently, partition $\{W+1,\dots,n\}$ into doubling test phases with starting points $p \in \{W, 2W, 4W, \dots\}$, where phase $p$ serves positions $p+1, \dots, \min(2p, n)$ using a checkpoint $i$ drawn uniformly from $H_p = \{\floor{p/2}, \dots, p-1\}$. Then the intervals $H_p$ are pairwise disjoint, each phase length is at most $2|H_p|$, and summing over all phases yields
+\[
+  \E\!\left[\sum_{p} \sum_{u=p+1}^{\min(2p,n)} f_{i_p}(X_u)\right]
+  \;\le\; 2 \sum_{i=\floor{W/2}}^{n-1} \E\bigl[f_i(X_{i+1})\bigr].
+\]
+\end{lemma}
+
+\begin{proof}
+Conditioned on $\calF_i$, the remaining $n-i$ numbered items are uniformly permuted across positions $i+1,\dots,n$, so $X_u$ and $X_{i+1}$ have identical conditional distributions. For phase $p$ of length $b_p \le p \le 2|H_p|$, averaging over $i_p \in H_p$ gives
+\[
+  \E\!\left[\sum_{u=p+1}^{p+b_p} f_{i_p}(X_u)\right]
+  \;=\; \frac{b_p}{|H_p|} \sum_{i \in H_p} \E[f_i(X_{i+1})]
+  \;\le\; 2 \sum_{i \in H_p} \E[f_i(X_{i+1})].
+\]
+Because $H_W = \{\floor{W/2},\dots,W-1\}$, $H_{2W} = \{W,\dots,2W-1\}$, $H_{4W} = \{2W,\dots,4W-1\}$, \dots are pairwise disjoint, summing over $p$ counts each sequential term $\E[f_i(X_{i+1})]$ at most twice.
+\end{proof}
+
+\begin{remark}[Handling arbitrary multiplicities cleanly]
+When an algorithm caches the first layout of each distinct type and reuses it free thereafter, we only pay on the \emph{first occurrence} of a type in the stream. If position $u > i$ is the first occurrence of type $X_u$, then $X_u$ certainly did not appear in $X_1,\dots,X_i$. Multiplying $f_i(x)$ by the $\calF_i$-measurable indicator $\Ind{x \notin \{X_1,\dots,X_i\}}$ upper-bounds actual first-occurrence charges while guaranteeing $\sum_{i} \Ind{X_{i+1} \notin \{X_1,\dots,X_i\}} \le m$. This simple relaxation eliminates all dependence on request multiplicities!
+\end{remark}
+
+\subsection{Virtual Menu Accounting and Telescoping Residuals}
+\label{sec:virtual-menus}
+
+In our learning algorithms, each test phase freezes a \emph{menu} of ordered candidate prefixes at its chosen checkpoint. When a new request type $X$ arrives, the algorithm selects the longest menu prefix $P$ whose labels are all contained in $X$, outputs $P$, and appends $X \setminus P$ in a fixed order.
+
+We account for total persistent cost via \emph{virtual installation}: bill the union of all menu prefixes once (even though the algorithm only physically computes nodes when actually used), plus the suffix length $|X \setminus P|$ for each first-time type $X$. Every node physically created lies either in a virtual menu prefix or in a first-time suffix, so the sum is a valid upper bound.
+
+\begin{lemma}[Telescoping Residual Suffixes]
+\label{lem:telescoping}
+Suppose a menu has levels $t_0 = k > t_1 > \dots > t_d$, where hitting level $j$ guarantees a usable prefix of length at least $k - t_j$. Let $F_j$ be the event that level $j$ misses $X$. Then the suffix length paid for $X$ satisfies
+\[
+  |X \setminus P| \;\le\; t_d + \sum_{j=1}^{d} (t_{j-1} - t_j)\,\Ind{F_j}.
+\]
+In particular, for dyadic levels $t \in \{2s, 4s, \dots, K/2\}$ with $K = 2^{\ceil{\log_2 k}} \ge k$,
+\[
+  |X \setminus P| \;\le\; 2s + \sum_{t \in \{2s, 4s, \dots, K/2\}} t\,\Ind{\text{level } t \text{ misses } X}.
+\]
+\end{lemma}
+
+\begin{proof}
+If no level hits, the right-hand side telescopes to $t_d + (t_0 - t_d) = k \ge |X \setminus P|$. If the deepest hitting level is $j'$, then $F_{j'+1}, \dots, F_d$ all occur, so summing $(t_{j-1}-t_j)$ from $j'+1$ to $d$ yields $t_{j'} - t_d$; adding $t_d$ gives $t_{j'} \ge |X \setminus P|$, and shallower terms are non-negative. Notice no independence across levels is required. For the dyadic grid $t_j = K / 2^j$ down to $2s$, we have $2s + \sum_{r=1}^{a-1} 2^r s = 2^a s$ and $2s + \sum_{r=1}^{\log_2(K/(2s))} 2^r s = K \ge k$.
+\end{proof}
+
+\subsection{Adversarial Baseline and Finite-Cache Benchmark Separation}
+\label{sec:adv-baseline}
+
+Before moving to random arrivals, we establish the exact adversarial benchmark (allowing variable request lengths up to $k$ and arbitrary positive integer weights) and explain why finite-cache competitive analysis must carefully specify the offline benchmark.
+
+\begin{theorem}[Adversarial Persistent-Cache Tight Bound]
+\label{thm:adv-persistent}
+Consider streams of $n$ requests, each containing at most $k$ chunks with known positive integer weights, under oblivious adversarial arrivals and persistent caching with window $W$. Both the deterministic and randomized optimal strict competitive ratios are
+\[
+  \Theta\!\left(\min\left\{k,\, \ceil{\frac{n}{W}}\right\}\right).
+\]
+Specifically, when $n$ is known, a deterministic algorithm achieves $\min\{k, B\}\cdot\OPT(I)$ on every instance; the lower bound holds even for unit weights against randomized algorithms.
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound.} Two simple deterministic algorithms achieve $B\cdot\OPT$ and $k\cdot\OPT$ respectively:
+\begin{enumerate}
+  \item \emph{Batch-exact:} Partition the stream into $B = \ceil{n/W}$ consecutive batches of size $\le W$, and compute an exact optimal layout from scratch (\cref{rem:small-batch-dp}) for each batch. Restricting the global offline optimum to any batch is feasible for that batch, so each batch adds at most $\OPT$, totaling at most $B\cdot\OPT$.
+  \item \emph{Weight-descending sort:} Serve every request individually in non-increasing order of chunk weight, breaking ties by a fixed global label order. For every integer threshold $a \ge 1$, keep only chunks of weight $\ge a$ and let $D_a$ be the number of distinct nonempty projected subsets across the stream. In our sorted trie, all heavy nodes ($\text{weight} \ge a$) form prefixes; each distinct projection has a unique sorted path of length $\le k$, so our trie has at most $k D_a$ heavy nodes. In any comparison trie, pick one path per distinct nonempty projection and mark its deepest heavy node; the root-to-node path uniquely identifies the projection, so distinct projections mark distinct heavy nodes, giving at least $D_a$ heavy nodes in $\OPT$. Summing over all integers $a \ge 1$ counts every node exactly $w(x)$ times, giving $\ALG \le k\cdot\OPT$.
+\end{enumerate}
+Taking the better of the two (or running batch-exact for the first $k$ batches and weight-descending thereafter if $n$ is unknown) yields $O(\min\{k, B\})\cdot\OPT$.
+
+\emph{Lower bound (descending-chain adversary).} If $n < W$, the algorithm sees the entire stream and achieves ratio $1$. Otherwise set $q = \min\{k, \floor{n/W}\} \ge 1$ and take $q$ unit-weight labels. Draw a uniformly random deletion order $\sigma$ of these $q$ labels before the stream starts. In phase $s = q, q-1, \dots, 1$, send $W$ identical copies of the remaining $s$-element set (padding the tail to length $n$ with the final singleton). Offline orders the $q$ labels in the \emph{reverse} of $\sigma$: every request is a prefix of a single length-$q$ path, so $\OPT = q$.
+
+For any randomized algorithm, fix its random bits first and average over $\sigma$. In phase $s \ge 2$, before the first request of phase $s-1$ can be revealed, the algorithm must have served at least one request of phase $s$ (otherwise all $W$ buffer slots remain full). Take the first served path of phase $s$. Conditioned on the visible history up to that moment, the next deleted label is uniformly distributed among the $s$ positions along this path. All prefixes starting at or after that deleted label's position contain the deleted label, so none of them can ever be reused in any later phase $s' < s$. Their expected count is $(s+1)/2$. Summing disjointly across $s=2,\dots,q$ and adding $1$ for the final singleton gives
+\[
+  \E[\ALG] \;\ge\; 1 + \sum_{s=2}^{q} \frac{s+1}{2} \;=\; \frac{q(q+3)}{4}, \qquad \OPT = q,
+\]
+yielding ratio at least $(q+3)/4 = \Omega(\min\{k, B\})$. By averaging, for every randomized algorithm there exists a fixed deletion order achieving this bound.
+\end{proof}
+
+\begin{proposition}[Finite-Cache Benchmark Separation]
+\label{prop:cache-sep}
+When $k = 1$, chunks have unit weight, and the cache holds only $C = 1$ chunk, the worst-case competitive ratio against a capacity-$1$ offline algorithm that may globally reorder the entire stream is $\Theta(\ceil{n/W})$---unbounded in $n$ for fixed $W$.
+\end{proposition}
+
+\begin{proof}
+Alternate blocks of $W$ copies of $A$ and $W$ copies of $B$. Before the next block is revealed, at least one request of the current block must be served, forcing an alternating service subsequence of cost at least $g$ over $g \ge 2$ complete blocks, while offline groups all $A$'s before all $B$'s at constant cost $2$. Conversely, serving each $W$-batch grouped by label charges each distinct label at most once per batch, giving upper bound $B = \ceil{n/W}$.
+\end{proof}
+
+\begin{remark}
+If the offline algorithm were also restricted to the same $W$-request buffer, the $k=1, C=1$ special case would reduce to classical uniform-cost Reordering Buffer Management, whose optimal randomized ratio is $\Theta(\log\log W)$~\cite{AvigdorRabani13}. In \cref{sec:capacity}, we keep He's global offline benchmark $T$ and analyze the rich regime $C \ge k$ where multi-chunk permutation interacts with physical capacity $C$ under random arrivals.
+\end{remark}

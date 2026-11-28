@@ -1,0 +1,155 @@
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[encapsulated]{CJK}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
+
+\usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=ForestGreen,urlcolor=RoyalBlue]{hyperref}
+
+\definecolor{NavyBlue}{RGB}{22,62,115}
+\definecolor{ForestGreen}{RGB}{24,106,59}
+\definecolor{RoyalBlue}{RGB}{30,90,170}
+\definecolor{SoftTint}{RGB}{244,247,252}
+\definecolor{WarmTint}{RGB}{253,248,240}
+\definecolor{BorderGray}{RGB}{185,198,215}
+\definecolor{AccentOrange}{RGB}{196,98,16}
+\definecolor{AccentPurple}{RGB}{108,52,131}
+
+% Lightweight built-in \cref / \Cref using LaTeX3 (zero external package dependency)
+\ExplSyntaxOn
+\cs_new:Npn \__flagship_single_ref:n #1
+  {
+    \str_case_e:nnF { \str_range:nnn { #1 } { 1 } { 4 } }
+      {
+        { sec: } { Section~\ref{#1} }
+        { app: } { Appendix~\ref{#1} }
+        { thm: } { Theorem~\ref{#1} }
+        { lem: } { Lemma~\ref{#1} }
+        { cor: } { Corollary~\ref{#1} }
+        { fig: } { Figure~\ref{#1} }
+        { tab: } { Table~\ref{#1} }
+        { rem: } { Remark~\ref{#1} }
+      }
+      {
+        \str_case_e:nnF { \str_range:nnn { #1 } { 1 } { 5 } }
+          {
+            { prop: } { Proposition~\ref{#1} }
+          }
+          {
+            \str_case_e:nnF { \str_range:nnn { #1 } { 1 } { 3 } }
+              {
+                { ex: } { Example~\ref{#1} }
+                { eq: } { Equation~\eqref{#1} }
+              }
+              { \ref{#1} }
+          }
+      }
+  }
+\seq_new:N \l__flagship_refs_seq
+\int_new:N \l__flagship_idx_int
+\int_new:N \l__flagship_len_int
+\NewDocumentCommand{\cref}{m}
+  {
+    \seq_set_from_clist:Nn \l__flagship_refs_seq { #1 }
+    \int_set:Nn \l__flagship_len_int { \seq_count:N \l__flagship_refs_seq }
+    \int_zero:N \l__flagship_idx_int
+    \seq_map_inline:Nn \l__flagship_refs_seq
+      {
+        \int_incr:N \l__flagship_idx_int
+        \int_compare:nNnTF { \l__flagship_idx_int } > { 1 }
+          {
+            \int_compare:nNnTF { \l__flagship_idx_int } = { \l__flagship_len_int }
+              { \int_compare:nNnTF { \l__flagship_len_int } = { 2 } { ~and~ } { ,~and~ } }
+              { ,~ }
+          }
+          {}
+        \__flagship_single_ref:n { ##1 }
+      }
+  }
+\NewDocumentCommand{\Cref}{m}{\cref{#1}}
+\ExplSyntaxOff
+
+% Clean intuitive callout box using installed tcolorbox
+\newenvironment{intuitionbox}[1][Intuition]{%
+  \begin{tcolorbox}[
+    colback=SoftTint,
+    colframe=BorderGray,
+    arc=3pt,
+    boxrule=0.6pt,
+    left=10pt,right=10pt,top=7pt,bottom=7pt
+  ]
+  \noindent\textbf{\color{NavyBlue}#1.}\enspace\ignorespaces
+}{%
+  \end{tcolorbox}
+}
+
+% Theorem environments
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Unified notation macros
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prb}{\mathbb{P}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\OPT}{\mathrm{OPT}}
+\newcommand{\ALG}{\mathrm{ALG}}
+\newcommand{\cost}{\mathrm{cost}}
+\newcommand{\poly}{\mathrm{poly}}
+\newcommand{\polylog}{\mathrm{polylog}}
+\newcommand{\supp}{\mathrm{supp}}
+\newcommand{\diam}{\mathrm{diam}}
+\newcommand{\Ball}{\mathrm{Ball}}
+\newcommand{\Ind}[1]{\mathbf{1}\{#1\}}
+\newcommand{\ceil}[1]{\left\lceil #1 \right\rceil}
+\newcommand{\floor}[1]{\left\lfloor #1 \right\rfloor}
+\newcommand{\abs}[1]{\left| #1 \right|}
+\newcommand{\norm}[1]{\left\| #1 \right\|}
+\newcommand{\lnp}{\ln^{+}}
+\newcommand{\logp}{\log_{2}^{+}}
+\newcommand{\rhodet}{\rho_{\mathrm{det}}}
+\newcommand{\rhorand}{\rho_{\mathrm{rand}}}
+\newcommand{\rhodist}{\rho_{\mathrm{rand}}^{\mathrm{distinct}}}
+\newcommand{\calA}{\mathcal{A}}
+\newcommand{\calC}{\mathcal{C}}
+\newcommand{\calD}{\mathcal{D}}
+\newcommand{\calF}{\mathcal{F}}
+\newcommand{\calH}{\mathcal{H}}
+\newcommand{\calI}{\mathcal{I}}
+\newcommand{\calM}{\mathcal{M}}
+\newcommand{\calP}{\mathcal{P}}
+\newcommand{\calS}{\mathcal{S}}
+\newcommand{\calT}{\mathcal{T}}
+\newcommand{\calU}{\mathcal{U}}
+\newcommand{\calV}{\mathcal{V}}
+\newcommand{\bbF}{\mathbb{F}}
+\newcommand{\bbN}{\mathbb{N}}
+\newcommand{\bbR}{\mathbb{R}}
+
+% Spacing & formatting polish
+\setlist[itemize]{itemsep=3pt,topsep=4pt,leftmargin=1.8em}
+\setlist[enumerate]{itemsep=3pt,topsep=4pt,leftmargin=1.8em}
+\numberwithin{equation}{section}
+\allowdisplaybreaks
+\setlength{\emergencystretch}{2em}

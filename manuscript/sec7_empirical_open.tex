@@ -1,0 +1,155 @@
+\section{Empirical Audit, Exact Finite Games, and Open Problems}
+\label{sec:empirical-open}
+
+To ground our asymptotic theory in both real retrieval workloads and exact finite instances, we audit He's nine BEIR retrieval traces (\cref{sec:empirical}), summarize exact rational zero-sum minimax values for $n \in \{2,3,4\}$ and fixed-length convergence rates (\cref{sec:finite-games}), index our reproducible verification suite (\cref{sec:repro-suite}), and list the core open problems (\cref{sec:open-problems}).
+
+\subsection{Empirical Audit on He's Nine BEIR Retrieval Traces}
+\label{sec:empirical}
+
+For NFCorpus, SciFact and FiQA at $k\in\{5,8,16\}$, filter to requests with exactly $k$ distinct labels and merge identical sets into one vertex, retaining its multiplicity. Join two distinct vertices $X,Y$ whenever $X\cap Y\ne\varnothing$. A whole connected component of $r$ types fits a \emph{monotone replacement chain} if its vertices admit an ordering $X_1,\ldots,X_r$ such that
+\[
+ \sum_{i=1}^{r-1}d(X_i,X_{i+1})=d(X_1,X_r),\qquad
+ d(X,Y)=|X\setminus Y|=k-|X\cap Y|=\tfrac12|X\triangle Y|.
+\]
+This unweighted test uses only the distinct vertices. A fitting order is an isometric subset of a line: equality in the displayed triangle inequality forces equality on every subinterval. Thus a farthest vertex from any initial vertex is an endpoint, and sorting by distance from that endpoint recovers a fitting order whenever one exists. Conversely the displayed equality certifies the sorted order directly. Each adjacent distance is at least one and the diameter is at most $k$, so $r>k+1$ can be rejected immediately.
+
+The column \emph{3+ Line} counts numbered requests in fitting components of at least three distinct types, using the saved multiplicities. All nine traces give zero (upstream data and manifests~\cite{He26}). The observation concerns these whole components under the stated criterion. The cost audit below uses the full raw requests and their token weights.
+
+To obtain a clean, exact instance-level benchmark on arbitrary overlap with original token weights, consider the following simple two-sample online algorithm:
+\begin{quote}
+Place each nonempty request's heaviest chunk $h$ first (breaking ties by label ID). All requests sharing first chunk $h$ share one suffix rule: Rule~$0$ sorts remaining chunks by weight descending (then label ID), while Rule~$1$ sorts by label ID ascending. In consecutive batches of size $W$, during the first batch containing $h$, take the first two requests starting with $h$; if both exist and Rule~$1$ gives them a strictly larger weighted common prefix than Rule~$0$, lock in Rule~$1$ for $h$ forever, otherwise lock in Rule~$0$.
+\end{quote}
+
+\begin{proposition}[Exact Random-Order Expectation of the Two-Sample Rule]
+\label{prop:two-sample}
+Let $f_h$ be the number of requests with heaviest chunk $h$, let $C_{hj}$ be the suffix-trie cost if all $f_h$ requests use Rule~$j \in \{0,1\}$, and let $p_h$ be the probability that a uniformly random pair among these $f_h$ requests prefers Rule~$1$ ($p_h = 0$ if $f_h < 2$). If batch $b$ has size $w_b$ and cumulative count $u_b = \sum_{a \le b} w_a$, then under uniform random arrival order the algorithm's exact expected cost is
+\[
+  \E[\ALG] \;=\; \sum_{h:\, f_h > 0} \bigl[w(h) + C_{h0} + g_h p_h (C_{h1} - C_{h0})\bigr],
+  \qquad\text{where}\quad
+  g_h \;=\; 1 - \frac{\sum_{b} w_b \binom{n - u_b}{f_h - 1}}{\binom{n}{f_h}}.
+\]
+\end{proposition}
+
+\begin{proof}
+The $f_h$ positions of group $h$ form a uniform $f_h$-subset of $[n]$. The first nonempty batch contains \emph{only one} member of $h$ iff that member sits at one of $w_b$ positions in batch $b$ and all remaining $f_h - 1$ members arrive after $u_b$, so $g_h$ is the exact probability that the first nonempty batch sees at least two members of $h$. Conditioned on those positions, the first two arriving copies form a uniform pair, choosing Rule~$1$ with probability $p_h$. Different first chunks share only the root, so expectations add.
+\end{proof}
+
+For the denominator use the complete graph on the numbered request copies, with edge weight $w(X_i\cap X_j)$ (zero for a disjoint pair). Its \emph{maximum-weight spanning tree} gives the certificate
+\[
+ D=\sum_{i=1}^n w(X_i)-
+ \max_{\mathcal H\ {\rm spanning\ tree\ on}\ [n]}
+ \ \sum_{\{i,j\}\in E(\mathcal H)} w(X_i\cap X_j).
+\]
+For each binary merge of an optimal layout connect one leaf of each of its child subtrees. Inductively these edges connect two disjoint trees and make a spanning tree. Their individual weights are at least the corresponding merge intersections. Duplicate leaves can be joined at their full request weight, with zero increase in optimal cost. Subtracting the maximum from the sum of all leaf weights in \cref{lem:he-identity} gives $D\le T$. For example, $\{a,b\},\{a,c\},\{d,e\}$ of unit weights have total size six. The maximum intersection tree has weight one, and the layout sharing $a$ attains $D=T=5$. A minimum intersection tree would have weight zero and would give six. The distance-minimizing tree of \cref{lem:mst-layout} is used only to construct layouts. The trace script uses descending-weight Kruskal for this certificate.
+
+\Cref{tab:beir-audit} reports exact rational upper bounds $\E[\ALG]/D$ (rounded up to 3 decimals) on all nine full raw traces (including $<k$ queries and original token weights).
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.18}
+\caption{Exact random-order competitive upper bounds $\E[\ALG]/D$ (rounded up) for the two-sample online rule across He's nine BEIR retrieval traces (original token weights, full raw streams). Columns ``Exact-$k$'' and ``3+ Line'' show the number of exact-$k$ requests and how many belong to a connected component of $\ge 3$ types fitting 1D monotone replacement (zero across all nine traces).}
+\label{tab:beir-audit}
+\small
+\begin{tabular}{@{}lrrrrcccc@{}}
+\toprule
+\textbf{Corpus} & $k$ & \textbf{Raw $n$} & \textbf{Exact-$k$} & \textbf{3+ Line} & $W=1$ & $W=32$ & $W=512$ & $W=n$ \\
+\midrule
+NFCorpus & 5  & 2921 & 2695 & 0 & 1.468 & 1.468 & 1.466 & 1.463 \\
+NFCorpus & 8  & 2921 & 2574 & 0 & 1.552 & 1.552 & 1.552 & 1.549 \\
+NFCorpus & 16 & 2921 & 2371 & 0 & 1.753 & 1.753 & 1.752 & 1.751 \\
+\midrule
+SciFact  & 5  & 1109 & 1109 & 0 & 1.407 & 1.407 & 1.403 & 1.398 \\
+SciFact  & 8  & 1109 & 1109 & 0 & 1.448 & 1.448 & 1.444 & 1.441 \\
+SciFact  & 16 & 1109 & 1109 & 0 & 1.527 & 1.526 & 1.525 & 1.524 \\
+\midrule
+FiQA     & 5  & 2500 & 2500 & 0 & 1.271 & 1.271 & 1.271 & 1.270 \\
+FiQA     & 8  & 2500 & 2500 & 0 & 1.239 & 1.239 & 1.239 & 1.238 \\
+FiQA     & 16 & 2500 & 2500 & 0 & 1.239 & 1.239 & 1.239 & 1.238 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For NFCorpus at $k=16$, $W=32$, recomputation gives $D=6{,}935{,}969$ and $\E[\ALG]/D=1.752270595317\ldots$, whose upper rounding is $1.753$. Across the 36 cells the displayed upper bounds range from $1.238$ to $1.753$. They bound the two-sample rule on each fixed trace because $D\le T$. The changes across window sizes describe that rule; the exact values of $T$ and the gains available to other online algorithms do not follow from these measurements.
+
+\subsection{\texorpdfstring{Exact Finite Zero-Sum Games and Fixed-$n$ Convergence}{Exact Finite Zero-Sum Games and Fixed-n Convergence}}
+\label{sec:finite-games}
+
+For small stream lengths $n \in \{2,3,4\}$ under persistent unit-weight random arrivals, label-renaming symmetry collapses the online problem into a finite zero-sum matrix game whose primal (online strategy) and dual (adversary shape distribution) certificates match as exact rational numbers (\cref{app:finite}).
+
+\begin{itemize}
+  \item \textbf{Two requests ($n=2, W=1$):} Exact closed forms for every $k$:
+  \[
+    \rhorand(2,k,1) \;=\; \max_{0 \le d \le k} \frac{2k - (k-d)/(d+1)}{k+d},
+    \qquad
+    \rhodet(2,k,1) \;=\; \frac{2k}{k+1}.
+  \]
+  \item \textbf{Three and four requests:} \Cref{tab:finite-games} lists exact verified minimax values. Notably, at $n=3, k=6, W=1$, the exact randomized value is $21199/14874 \approx 1.4252$, strictly larger than the best single-shape lower bound $229/162 \approx 1.4136$: Appendix~\ref{app:finite} identifies the three necessary shapes and their unique mixing probabilities.
+  \item \textbf{Fixed $(n, W)$ convergence to $B$ as $k \to \infty$:} For fixed $n>W$, \cref{thm:fixed-n-rate} gives both convergence to $B=\ceil{n/W}$ and its rate:
+  \[
+    B - \rhorand(n,k,W) \;=\; \Theta_{n,W}\!\left(k^{-1/2}\right),
+    \qquad\text{with}\quad
+    \rhorand(3,k,2) \;=\; 2 - 2\sqrt{5/k} + O(1/k).
+  \]
+\end{itemize}
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.18}
+\caption{Exact rational minimax competitive ratios for $n=3$ and $n=4$ unit-weight requests under uniform random order (verified with exact integer/rational arithmetic in \cref{app:finite}).}
+\label{tab:finite-games}
+\small
+\begin{tabular}{@{}ccrrrr@{}}
+\toprule
+$n$ & $k$ & \textbf{\# Shapes} & $W=1$ (rand) & $W=2$ (rand) & $W=3$ (rand) \\
+\midrule
+3 & 2 & 8   & $7/6$            & $19/18$   & $1$ \\
+3 & 3 & 16  & $5/4$            & $13/12$   & $1$ \\
+3 & 4 & 30  & $47/36$          & $8/7$     & $1$ \\
+3 & 5 & 50  & $41/30$          & $19/16$   & $1$ \\
+3 & 6 & 80  & $21199/14874$    & $11/9$    & $1$ \\
+\midrule
+4 & 2 & 23  & $7/6$            & $13/12$   & $25/24$ \\
+4 & 3 & 93  & $80/63$          & $9/8$     & $17/16$ \\
+4 & 4 & 332 & $193/144$        & $145/126$ & $235/216$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reproducible Verification Suite}
+\label{sec:repro-suite}
+
+The submission's \texttt{reproducibility/} directory contains the scripts in \cref{tab:verifiers}, the nine trace inputs for \cref{tab:beir-audit}, and the certificates for \cref{tab:finite-games}. The top-level \texttt{README.md} gives the commands for each table. The script \texttt{verify\_revision.py} checks observed-hierarchy restrictions and common deletions, nested checkpoint endpoints, finite-horizon first appearances, and the full-horizon case of \cref{lem:lru-workingset}. It also enumerates the $7!$ orders in the clock example of \cref{thm:single-order} and checks the component test in \cref{sec:empirical} against exhaustive orderings on 770 small families.
+
+The companion Lean~4 project in \texttt{lean/} includes kernel-checked proofs of the dyadic cut budget, the strict inequality $R(a)<F(a)$ for $a>0$, and the exponential-clock expected-cost bound $(k+1)T/2$. Its audit, \texttt{lean/Audit.lean}, lists the proved lemmas, labels the deduction of \cref{cor:order-threshold} as conditional on \cref{thm:multi-order}, and identifies the main results formalized only as statements. The full proofs of those results appear in the manuscript.
+
+\begin{table}[!htbp]
+\centering
+\renewcommand{\arraystretch}{1.16}
+\caption{Python verification scripts. Run with \texttt{python -B} from the submission's \texttt{reproducibility/} directory. Within a row, a bare filename following a directory uses that directory.}
+\label{tab:verifiers}
+\footnotesize
+\begin{tabular}{@{}p{2.3cm}>{\raggedright\arraybackslash}p{6.1cm}p{6.3cm}@{}}
+\toprule
+\textbf{Section} & \textbf{Script} & \textbf{What Is Verified} \\
+\midrule
+\cref{sec:prelims,sec:empirical} & \texttt{verify.py}, \texttt{trace\_audit.py} & 294 weighted DP checks, 4,464 window replays, 9 BEIR SHA-256 traces, maximum-intersection spanning-tree bounds \& \cref{tab:beir-audit} \\
+\cref{sec:tight-persistent} & \texttt{diagonal-unit/\allowbreak verify\_structure.py}, \texttt{verify\_mw.py}, \texttt{verify\_masks.py} & 16,234 set families, 1.66M labeled trees, 1.34M multiplicative-weight histories, 6,144 forced projections \\
+\cref{sec:refinements} & \texttt{diagonal-unit/\allowbreak verify\_long\_shuffle.py}, \texttt{verify\_online\_net.py}, \texttt{verify\_iid.py} & Exponential martingales, 28,494 order events, coupling transitions, i.i.d.\ reciprocal expectations \\
+\cref{sec:polytime} & \texttt{polynomial-general/\allowbreak verify\_general.py}, \texttt{projection-spanner/\allowbreak verify\_projection.py}, \texttt{threshold-hardness/\allowbreak verify\_threshold.py} & 54 promotion/checkpoint cases, 2,880 window layouts, 845 short-radius witnesses, 6,912 projections, 41,592 CLIQUE delete-set incidences \\
+\cref{sec:capacity} & \texttt{diagonal-unit/\allowbreak verify\_capacity.py}, \texttt{verify\_buffer\_colors.py}, \texttt{verify\_sweep.py} & 162 exact paging DP games, 362,879 circular-sweep trajectories, 8,000 ancestor-closed cache traces \\
+\cref{sec:global-orders} & \texttt{diagonal-unit/\allowbreak verify\_priorities.py} & 66,194 two-color orders, 3,888 weighted clock trials, 10,812 tree edge decompositions, 6,041 $k=3$ forced trees \\
+\cref{sec:finite-games} & \texttt{diagonal-unit/\allowbreak finite\_minimax.py}, \texttt{finite\_four\_paths.py}, \texttt{finite\_four.py}, \texttt{verify\_finite\_limits.py} & Exact rational primal/dual certificates for \cref{tab:finite-games} and 3,510 two-type asymptotic identities \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Open Problems}
+\label{sec:open-problems}
+
+We conclude with four crisp open questions left unresolved by our monograph:
+\begin{enumerate}
+  \item \textbf{Eliminating $\log\log k$ in joint polynomial time:} Can a single $\poly(n,k)$-time online algorithm achieve $O(k/J^2)$ on \emph{all} diagonal unit-weight inputs (removing the $\log(J+2)$ factor from \cref{thm:poly-general}), or is there a conditional computational lower bound separating $\poly(n,k)$-time algorithms from $\Theta(k/J^2)$?
+  \item \textbf{Weighted diagonal regime:} For arbitrary positive integer chunk weights under uniform random order with $B = \Theta(k)$, we have lower bound $\Omega(k/J^2)$ and upper bound $\min\{k, B\}$. Does a sublinear-in-$k$ competitive ratio exist for arbitrary weights, or do unit weights and arbitrary weights genuinely separate?
+  \item \textbf{Exact leading constant in the diagonal regime:} Does $\lim_{k\to\infty} \frac{(\ln k)^2}{k}\rhodet$ exist for general overlapping inputs without cut IDs, and where inside $[\ln 2/e, \ln 2]$ does it lie? (Likewise, what is the exact rolling-window constant between $K(a)$ and $R(a)$ in \cref{thm:window-sep}?)
+  \item \textbf{Window-restricted offline benchmark under finite cache:} When both the online algorithm and the offline benchmark share capacity $C \ge k$ \emph{and} the same rolling lookahead buffer $W$, what is the joint competitive ratio of multi-chunk permutation and cache eviction?
+\end{enumerate}

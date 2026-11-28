@@ -1,0 +1,136 @@
+\section{Representational Power of Global Priority Orders}
+\label{sec:global-orders}
+
+In production LLM pipelines, prompts are often ordered by a single static global convention (such as document ID, BM25 score, or tool name). He~\cite{He26} proved that a single global order is optimal for $k \le 2$ chunks, gave an $\Omega(k/\log k)$ separation on leave-one-out instances, and asked in \S10.1 for the exact worst-case gap of a single global order.
+
+We completely resolve He's question down to an exponentially small error term, and generalize the analysis to a list of $L$ offline global priority orders. Corollary~\ref{cor:order-threshold} compares their offline representation cost with the scale of the online bound.
+
+\subsection{Single Global Priority Order: Exact Worst-Case Ratio}
+\label{sec:single-order}
+
+For a fixed input $I$ of requests of size at most $k$ with positive weights $w(a)$, write $\cost_\pi(I)$ for the trie cost when every request follows the specified global order $\pi$. For a fixed list $\Pi$ of at most $L$ orders, let $\cost_\Pi(I)$ be the minimum joint trie cost over all assignments of types to orders in $\Pi$, allowing sharing across orders. The offline quantities are $G_1(I)=\min_\pi\cost_\pi(I)$ and $G_L(I)=\min_\Pi\cost_\Pi(I)$. As before $T=T(I)$ denotes the free per-request optimum.
+
+\begin{theorem}[Exact Single Global Order Gap]
+\label{thm:single-order}
+Let $A_k = \sup_I G_1(I)/T(I)$ over all positive-weighted inputs with request size at most $k$, and let $A_k^0$ be the supremum restricted to distinct, unit-weight, exact-$k$-chunk requests. Set $D_k = \frac{k+1}{2} - \frac{1}{k}$. For every $k \ge 2$,
+\[
+  D_k \;\le\; A_k^0 \;\le\; D_k + \frac{1}{k}\left(\frac{1}{2} + \frac{1}{k}\right)^k.
+\]
+For sufficiently large $k$, even with arbitrary positive weights,
+\[
+  D_k \;\le\; A_k^0 \;\le\; A_k \;\le\; D_k + \frac{2 e^{-k/6}}{k}.
+\]
+For every fixed input $I$, every arrival order and every $k\ge1$, the window-$1$ online exponential-clock rule satisfies
+\[
+ \E_{\pi}\!\left[\cost_{\pi}(I)\right]\ \le\ \frac{k+1}{2}\,T(I).
+\]
+It draws a label's independent exponential clock of rate $w(a)^2$ at its first revelation, reuses that clock, and sorts each request by increasing clock value. The expectation is over the clocks.
+\end{theorem}
+
+\begin{intuitionbox}[Why the Answer Is $(k+1)/2 - 1/k$]
+For the $(k+1)/2$ expected-cost bound with arbitrary positive weights, draw an exponential clock $\tau_a \sim \mathrm{Exp}(w(a)^2)$ for every label $a$. Walk down the optimal trie inserting each node's sorted path into an auxiliary trie. When inserting edge $(A, b)$ (ending in label $b$ at depth $h$ with ancestor set $A$), $b$ forces a fresh copy of every ancestor $a \in A$ that happens to sort \emph{after} $b$. Because $\Prb(b \prec a) = \frac{w(b)^2}{w(a)^2 + w(b)^2}$, the AM--GM inequality gives $w(a)\Prb(b \prec a) = \frac{w(a)w(b)^2}{w(a)^2+w(b)^2} \le \frac{w(b)}{2}$! Summing over $h-1$ ancestors plus $w(b)$ itself gives $\le \frac{h+1}{2} w(b) \le \frac{k+1}{2} w(b)$ per optimal edge!
+
+Where does the $-1/k$ correction come from? When a leaf's terminal label $b$ happens to land in position~$1$ (probability $1/k$ under uniform order), it sits directly at the \emph{root}, where all leaves sharing terminal label $b$ merge into a single root child instead of paying separately! Matching this from below takes a random cloud of $g$ cores $A_i$ of size $k-1$, each paired with $\sqrt{N}$ foreign labels $y$: in any fixed order, the foreign label lands at uniform position $P \in \{1,\dots,k\}$, creating $\sum_{h=2}^{k} \Prb(P \le h) = \frac{k+1}{2} - \frac{1}{k}$ private depth-$\ge 2$ nodes per request.
+\end{intuitionbox}
+
+Before proving \cref{thm:single-order}, note that even a tiny \emph{linear-size} explicit example already gives a $\Theta(k)$ separation: for $k\ge3$, taking two disjoint $(k-1)$-sets $X, Y$ and the $2(k-1)$ requests $X \cup \{y\}$ ($y \in Y$) and $Y \cup \{x\}$ ($x \in X$) has exact offline cost $T = 4(k-1)$ and exact single-order cost $G_1 = (k-1)^2 + 3(k-1) - 1$, ratio $k/4 + 1/2 - 1/[4(k-1)]$.
+
+\begin{proof}[Proof of \cref{thm:single-order}]
+\emph{Quick $(k+1)/2$ upper bound for all weights.} Given an optimal trie, insert the $\pi$-sorted path of every node in top-down (parent-before-child) order into an auxiliary trie. For an edge of depth $h \le k$ ending in label $b$ with ancestor label set $A$ ($|A|=h-1$), because the sorted parent path $A$ is already present, inserting $A \cup \{b\}$ adds at most $w(b) + \sum_{a \in A} w(a)\Ind{b \prec_\pi a}$. Under independent clocks $\tau_a \sim \mathrm{Exp}(w(a)^2)$,
+\[
+  w(a)\Prb(b \prec_\pi a) \;=\; \frac{w(a)w(b)^2}{w(a)^2 + w(b)^2} \;\le\; \frac{w(b)}{2},
+\]
+so each edge contributes expected cost at most $\frac{h+1}{2} w(b) \le \frac{k+1}{2} w(b)$, giving $\E_\pi[\cost_\pi(I)]\le (k+1)T/2$. Minimizing over global orders also gives $G_1(I)\le \E_\pi[\cost_\pi(I)]$. On the five unit-weight requests $\{a,b,x_i\}$ with distinct $x_i$, one has $k=3$ and $T=7$. The common two-label prefix attains seven nodes, one per distinct label. An order placing all five private labels first costs 15. Over all $7!$ equiprobable orders, 720 have cost 15 and the mean is $35/3$, below the bound of 14.
+
+\emph{Sharp lower bound $A_k^0 \ge D_k$.} Fix $k \ge 2$ and let universe size $N \to \infty$. Draw $g = \ceil{N(\ln N)^2}$ independent uniformly random $(k-1)$-cores $A_i$, and for each core independently draw $b = \floor{\sqrt{N}}$ distinct foreign labels $y \notin A_i$, creating $n = gb$ requests $A_i \cup \{y\}$. Fix any total order $\pi$. For a random core and random foreign label, the foreign label's rank $P$ inside its $k$-set is uniform on $\{1,\dots,k\}$, so the expected number of nodes at depth $\ge 2$ starting from the foreign label is
+\[
+  \sum_{h=2}^{k} \Prb(P \le h) \;=\; \frac{k+1}{2} - \frac{1}{k} \;=\; D_k.
+\]
+The $g$ group averages are independent in $[0,k]$, so by Hoeffding's inequality with $\epsilon_N = (\ln N)^{-1/4}$ the lower-tail probability is at most $\exp(-2g\epsilon_N^2/k^2)$, which beats a union bound over all $N!$ orders. Two requests from distinct groups intersect in $\ge 2$ labels with probability $O_k(N^{-2})$, so expected bad cross-group pairs number $O_k(n^2/N^2) = o(n)$. Removing the $o(n)$ requests involved in bad pairs ensures all remaining requests are distinct and all cross-group depth-$\ge 2$ nodes are disjoint (while within a group every node from the foreign label onward contains that request's unique foreign label). Offline outputs each core first and pays $T \le n + g(k-1) = (1+o_k(1))n$. Letting $N \to \infty$ gives $A_k^0 \ge D_k$.
+
+\emph{Sharp unit-weight upper bound.} Partition labels into $I$ (labels appearing on at least one internal node of the optimal trie) and $\calU \setminus I$. Place all labels of $I$ before $\calU \setminus I$, and order $I$ uniformly at random. Let $U$ be the number of internal non-root edges. Every internal edge or leaf of depth $< k$ has expected auxiliary cost at most $D_k - (1/2 - 1/k)$, and every leaf whose terminal label lies outside $I$ pays at most $1$. For a depth-$k$ leaf with terminal label $b \in I$, subtract the indicator that $b$ sorts first (probability $1/k$) from its auxiliary cost, reducing its expected auxiliary cost to at most $D_k$, and then bill each distinct root child $b \in I$ at most once globally! Let $S \le U$ be the number of distinct labels $b \in I$ appearing on depth-$k$ leaves, with $\ell_b$ such leaves each ($\sum_b \ell_b \le T$). Given $b$'s uniform rank $u \in [0,1]$, $b$ sorts first on at least one of its $\ell_b$ leaves with probability at most $\min(1, \ell_b(1-u)^{k-1})$, whose integral over $u \in [0,1]$ is $1 - (1-1/k)\ell_b^{-1/(k-1)}$. By Jensen's inequality on the concave function $-x^{-1/(k-1)}$ with $s = S/T$, the net excess over $D_k T$ (root charge minus internal-edge savings $(1/2 - 1/k)U$) divided by $T$ is at most
+\[
+  s\left(\frac{1}{2} + \frac{1}{k}\right) - \left(1 - \frac{1}{k}\right) s^{k/(k-1)}
+  \;\le\; \frac{1}{k}\left(\frac{1}{2} + \frac{1}{k}\right)^k,
+\]
+maximized at $s^{1/(k-1)} = 1/2 + 1/k$.
+
+\emph{Sharp positive-weight upper bound.} For large $k$, set $z = 1/2 - 2/k^2$ and assign labels $a \in I$ independent exponential clocks of rate $w(a)^{1/z}$. For a leaf ending in $b$ with ancestor $a$, write $y = (w(a)/w(b))^{1/z}$; the normalized ancestor contribution is $H_z(y) = y^z / (1+y)$, whose global maximum is $z^z(1-z)^{1-z} = 1/2 + O(k^{-4})$. Thus every internal or shallow-leaf edge saves at least $w(b)/3$ relative to $D_k w(b)$. Any depth-$k$ leaf having some $y_i \notin [3/4, 4/3]$ saves an $\Omega(1)$ constant on that ancestor, beating $D_k w(b)$ outright. On remaining depth-$k$ leaves ($y_i \in [3/4, 4/3]$), $H_z$ is strictly concave with $H_z'(1) = -1/k^2$; using tangent lines of $H_z$ at $1$ and $-1/(1+v)$ at $k-1$ gives
+\[
+  1 + \sum_{i=1}^{k-1} H_z(y_i) - \frac{1}{1 + \sum_{i=1}^{k-1} y_i}
+  \;\le\; 1 + \frac{k-1}{2} - \frac{1}{k} \;=\; D_k.
+\]
+Finally, normalizing $b$'s clock to $t \sim \mathrm{Exp}(1)$, $b$ wins first place in at least one of its $\ell_b$ leaves with probability at most $\int_0^\infty \min\{1, \ell_b e^{-3(k-1)t/4}\} e^{-t}\,dt \le 2(1+\ln\ell_b)/k$. Letting $S = \sum_{b:\ell_b>0} w(b) \le U$ and $s = S/T$, log-concavity bounds the net excess per unit $T$ by $\frac{2s}{k}(1+\ln(1/s)) - \frac{s}{3} \le \frac{2}{k} e^{-k/6}$.
+\end{proof}
+
+\subsection{Multiple Global Priority Orders and Online Implications}
+\label{sec:multi-order}
+
+What if an algorithm is allowed to maintain a static list of $L$ global chunk orders and assign each request to whichever order fits best?
+
+\begin{theorem}[Tight Bound for $L$ Global Priority Orders]
+\label{thm:multi-order}
+For all integers $k, L \ge 1$ on equal-length unit-weight $k$-chunk inputs,
+\[
+  \sup_{I} \frac{G_L(I)}{T(I)} \;=\; \Theta\!\left(\max\left\{1,\, \frac{k}{1 + \ln L}\right\}\right).
+\]
+Specifically, when $\ln L \to \infty$ and $\ln L = o(k)$, there exist distinct unit-weight instances with $G_L / T \ge (1/e - o(1))\, k/\ln L$. Conversely, there is an input-oblivious distribution on lists $\Pi$ of at most $L$ orders with $\E_\Pi[\cost_\Pi(I)]\le O(\max\{1,k/(1+\ln L)\})T(I)$ for every fixed input $I$.
+\end{theorem}
+
+\begin{corollary}[Minimum list size at the $k/\ln^2 k$ representation threshold]
+\label{cor:order-threshold}
+Let $A_{k,L}=\sup_I G_L(I)/T(I)$ over all finite equal-length unit-weight inputs, with the list and each request's assignment chosen offline. For an integer sequence $L=L(k)$ as $k\to\infty$,
+\[
+ A_{k,L(k)}=O(k/\ln^2 k)\quad\Longleftrightarrow\quad
+ \ln L(k)=\Omega(\ln^2 k).
+\]
+More precisely, for any fixed $c>0$, the least $L_{\min}(k;c)$ with $A_{k,L}\le c k/\ln^2 k$ satisfies $\ln L_{\min}(k;c)=\Theta_c(\ln^2 k)$ for all sufficiently large $k$.
+\end{corollary}
+
+\begin{proof}
+The absolute lower constant in \cref{thm:multi-order} forces $1+\ln L\ge c_1\ln^2 k/c$ at the specified target. Its upper constant $c_2$ suffices with $L=\ceil{\exp(2c_2\ln^2 k/c)}$ once $c k/\ln^2 k\ge c_2$. Enlarging the list preserves feasibility. On any input, every realized list and assignment costs at least $G_L(I)$, so the necessary condition also applies to randomized online strategies restricted to $L$ orders. The sufficient condition supplies offline representations; an online rule for choosing lists and assignments would require a separate argument.
+\end{proof}
+
+\begin{proof}[Proof of \cref{thm:multi-order}]
+\emph{Lower bound.} Assume $\ln L \to \infty$ and $\ln L = o(k)$ (for bounded $L$ or $\ln(2L) \le k/16$ the same argument with fixed $t = \floor{k/4}$ gives $\Omega(k/(1+\ln L))$). Set $d = \ceil{\ln L}$, $r = k - d$, $N = k^4$, $\xi = (\ln L)^{-1/3}$, $t = \floor{k e^{-1}(1-\xi)}$, $h = k - t$. Independently generate $g = \ceil{2 L N \ln N / \epsilon^2}$ groups ($\epsilon = (\ln L)^{-1/3}$): each group picks a uniform $r$-core $A \subseteq [N]$ and partitions the remaining $N-r$ labels into $b = \floor{(N-r)/d}$ disjoint $d$-packets $F$, forming requests $A \cup F$. In any fixed order, a given request's $d$ packet labels land among the last $t$ positions (allowing its first $h$ labels to come purely from $A$) with probability $\binom{t}{d}/\binom{k}{d} \le (t/k)^d$, so across an $L$-list the success probability is at most $L(t/k)^d = o(1)$. By Hoeffding's inequality and a union bound over $(N!)^L$ lists, with high probability every $L$-list succeeds on at most $o(1)$ fraction of requests; simultaneously, all pairs of cores intersect in $< h - 2d$ labels. Every unsuccessful request pays at least $t$ private suffix nodes (disjoint across groups), while offline outputs each core first for $T \le gr + gbd = (1+o(1))nd$, yielding $G_L / T \ge (1/e - o(1)) k / \ln L$.
+
+\emph{Upper bound via hierarchical edge decomposition and geometric-tail bucketing.} We prove that for any power of two $b \le k$, $\exp(O(b))$ orders suffice to achieve $O(k/b)$:
+\begin{enumerate}
+  \item \emph{Tree edge decomposition:} Any rooted tree with $E$ edges can be partitioned bottom-up into at most $1 + E/b$ edge-disjoint connected blocks of size in $[b, 2b]$ (plus at most one top remainder). On the optimal trie of cost $T$, recursively partition at block sizes $b_j = b / 2^j$ for $j = 0, 1, \dots, d$, where $d = \log_2 b$ if $b \le k/(1+\ln k)$ and $d = \ceil{\log_{16}(k/b)}$ otherwise. Each level $j$ has $q_j = O(T/b_j)$ blocks. Every block $H$ has root-path label set $A_H$ and internal edge-label set $F_H$ with $|F_H| \le 2b_j$ and $A_H \cap F_H = \emptyset$.
+  \item \emph{Layered global masks:} Fix $\theta = 1/16$. At each layer $j$, draw $M_j = \ceil{k^2 \theta^{-2b_j}}$ (or $\ceil{4\theta^{-2b_j}}$ when $b \le k/(1+\ln k)$) independent masks keeping each label with probability $1-\theta$, plus an empty fallback mask. Choosing one mask per layer defines an order that emits newly selected labels layer by layer. Each block $H$ picks the first layer-$j$ mask avoiding $F_H$, guaranteeing that all requests in $H$ share identical prefixes through layer $j$ while each unemitted label of $A_H$ survives layer $j$ with probability $\le \beta < 1/4$. Letting $u_j$ bound the expected unemitted labels of $A_H$ ($u_0 = k$, $u_{j+1} = \beta u_j + 2b_j$), we get $u_j \le k\beta^j + O(b_j)$ and total common-output cost $\sum_{j=0}^{d} q_j u_j = O(kT/b + T(d+1))$.
+  \item \emph{Terminal charge for $b\le k/(1+\ln k)$.} Here $d=\log_2 b$ and $b_d=1$. A leaf path has at most $2b_d$ additional internal-edge labels beyond its last block's root path. Its expected remaining length is at most $u_d+2b_d=O(k\beta^d+1)=O(k/b)$, since $\beta<1/4$ and $b\le k$. Append residual labels in a fixed common order. Charging each of the $m\le T$ distinct types once costs $O(kT/b)$, and $T(d+1)=O(kT/b)$ in this range.
+  \item \emph{Dyadic suffix segments for $b>k/(1+\ln k)$.} Fix a terminal block $H$ and its ancestor chain. Write $P_H$ for the common output along the chain and $\ell_H=k-|P_H|$ for the remaining length of each assigned type. At each layer the probability that none of the $M_j$ candidates avoids the block's internal labels is at most $e^{-k^2}$. Conditional on an eligible mask at every layer of this fixed chain, each initial block-root label independently survives all $d+1$ masks with probability $\theta^{d+1}$. Indeed, eligibility tests only internal labels, disjoint from that initial root path. Their surviving count has mean at most $k\theta^{d+1}\le b$ and at most $2b$ additional labels occur on the path. A Chernoff bound and a union over the $d+1$ layers of this one chain give, for absolute $c,c'>0$,
+  \[
+     \Prb(\ell_H>4b)\le (d+1)e^{-k^2}+e^{-cb}=O(e^{-c'b}).
+  \]
+  Within $H$, deleting $P_H$ from the original paths leaves a suffix tree with at most $|A_H\setminus P_H|+|E(H)|$ nodes. Terminal blocks have disjoint edges. Thus these trees have total expected size at most $T+q_d u_d=O(kT/b)$ by the recurrence in item~2. The common output costs $O(kT/b)$ as well because $d+1=O(k/b)$.
+
+  Partition the remaining labels on each path into consecutive segments with residual lengths $\ell_0=\ell_H$, $\ell_{i+1}=\floor{\ell_i/2}$, down to zero. Sort each segment by one fixed tie order. In a block all suffixes have the same length. If two paths originally split with $r$ labels left, the segment containing their split started with at most $2r$ labels left. The earlier segments still coincide. Inserting paths in their original DFS order therefore at most doubles the size of each suffix tree.
+
+  Append to each choice of layered masks the same list of $M_*=\ceil{k^2 2^{8b}}$ independent bucket orders, independent of the masks. In one bucket order each label draws bucket $i\ge0$ with probability $2^{-i-1}$, and ties follow the fixed order. Conditional on the masks, a fixed path of remaining length $\ell$ realizes its prescribed segment order with probability at least $2^{-\sum_i(i+1)(\ell_i-\ell_{i+1})}=2^{-\sum_i\ell_i}\ge2^{-2\ell}$. Thus for each fixed type with $\ell_H\le4b$, the conditional probability that all $M_*$ candidates fail is at most $e^{-k^2}$. Assign any successful type a realizing candidate. Even when different types choose different candidates, their actual suffixes lie in the same prescribed segment trees. Assign every failed or overlong type an arbitrary candidate with its chosen layered prefix, and charge at most $k$ once for that type. By linearity over the $m$ distinct types, the expected extra charge is at most
+  \[
+       km e^{-k^2}+O(km e^{-c'b})=O(kT/b),
+  \]
+  since $m\le T$. This gives one feasible assignment for each realized list without requiring simultaneous success. The list length is at most $M_*\prod_{j=0}^d(M_j+1)=\exp(O(b))$, since $(d+1)\ln k=O(b)$ in this range. For sufficiently large $L$ choose a power of two $b$ within a constant factor of $\min\{k,c_0\ln L\}$ for sufficiently small absolute $c_0$ so the list fits. Bounded $L$ and small $k$ use the single-order bound with a change of absolute constants. \qedhere
+\end{enumerate}
+\end{proof}
+
+\subsection{Exact Representation Threshold}
+\label{sec:exact-orders}
+
+Finally, how many global orders are required to reproduce the free offline optimum \emph{exactly} ($G_L = T$) or within $1+\epsilon$?
+
+\begin{theorem}[Exact and $(1+\epsilon)$ Global-Order Thresholds]
+\label{thm:exact-orders}
+Let $A_{k,L} = \sup_I G_L(I)/T(I)$ on equal-length unit-weight $k$-sets. For $k \in \{1,2\}$, $A_{k,1} = 1$. For every $k \ge 3$ and $L \ge 1$, there exists an absolute constant $c > 0$ such that
+\[
+  1 + c\,4^{-L} \;\le\; A_{k,L} \;\le\; 1 + k\bigl(1 - 1/k!\bigr)^L.
+\]
+Hence for fixed $k \ge 3$, achieving ratio $1+\epsilon$ on all inputs requires $\Theta_k(\ln(1/\epsilon))$ orders, and achieving exact optimality $G_L(I) = T(I)$ on all inputs of at most $n$ requests requires and suffices $\Theta_k(1 + \ln n)$ orders.
+\end{theorem}
+
+\begin{proof}
+The upper bound follows by drawing $L$ independent uniform orders: any optimal path is reproduced verbatim with failure probability $(1-1/k!)^L$, and $L = \ceil{k!(1+\ln n)}$ orders succeed on all $n$ requests simultaneously by a union bound.
+
+For the lower bound at $k=3$, take $N$ labels $x_1,\dots,x_N$ and one pivot $p$. For each of the $2N$ target prefixes $\{x_i\}$ and $\{x_i, p\}$, add $M = 2N+1$ requests formed by padding that prefix to size $3$ with globally unique private labels (total $D = 3MN$ private labels); also add all $\binom{N}{2}$ test triples $\{x_i, p, x_j\}$. A free trie pays at most $D + 2N + \binom{N}{2}$ by outputting $x_i$, then $p$, then private tails or $x_j$. Because every valid trie pays at least $D$ private-ended nodes and $\binom{N}{2}$ test leaves, any missing target prefix forces $M > 2N$ extra nodes, exceeding the free optimum. Thus every optimal trie contains all $2N$ target prefixes and \emph{zero} other internal nodes, forcing every test triple $\{x_i, p, x_j\}$ to place $p$ strictly in the \emph{middle}! Letting $S_i \subseteq \{1,\dots,L\}$ be the set of orders placing $x_i$ before $p$, every $S_i$ must be nonempty (for $\{x_i, p\}$) and $S_i \neq S_j$ for all $i \neq j$ (so some order puts $p$ between $x_i$ and $x_j$). Setting $N = 2^L + 1$ forces a collision, costing at least $+1$ node on an instance with $T = O(4^L)$ and $n = O(4^L)$. For $k > 3$, replicate disjoint $k=3$ copies and pad every request with $k-3$ shared filler labels (which project out cleanly), keeping the absolute constant $c$ independent of $k$.
+\end{proof}

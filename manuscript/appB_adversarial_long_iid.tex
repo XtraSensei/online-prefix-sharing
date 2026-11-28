@@ -1,0 +1,133 @@
+\section{Equal-Length Adversarial Order, Long Random Streams, and Public i.i.d.\ Arrivals}
+\label{app:adv-long-iid}
+
+This appendix supplies complete proofs of all three parts of \cref{thm:extensions-persistent}.
+
+\subsection{\texorpdfstring{Equal-Length Adversarial Arrivals: $\Theta(\min\{B, k/Q_0\})$}{Equal-Length Adversarial Arrivals}}
+\label{app:adv-equal}
+
+\begin{proof}[Proof of \cref{thm:extensions-persistent}(1)]
+\emph{Lower bound (even for distinct requests).} Let $r = \floor{\min\{n/(4W), k/(2J)\}}$ (if $r < 2$, ratio $\ge 1$ suffices). Form $G = \floor{n/r} \ge 2W$ disjoint groups. Each group starts with $k$ original labels and draws a secret uniform deletion order of them; version $i \in \{0,\dots,r-1\}$ deletes the first $i$ original labels and adds $i$ new permanent labels. All $G r$ requests are distinct (pad the remaining $< r$ slots with one short group). Reveal requests layer by layer: all $G$ copies of version $0$, then all $G$ copies of version $1$, and so on. Between version $i$ and version $i+1$, at least $G - W$ groups have already served version $i$. Conditioned on the visible history, each such group's next deleted original label is uniform among at least $k - r \ge k/2$ remaining original labels, so the path just served loses an expected $\Omega(k)$ suffix of prefixes that can never be reused in versions $> i$. Summing disjointly across $r-1$ boundaries gives $\E[\cost] = \Omega(r G k)$. Offline builds a balanced binary tree over the $r$ ordered versions of each group: an interval of $\ell$ consecutive versions has residual $\ell - 1$, summing to $\le r$ per tree level, so $T \le G(k + r\ceil{\log_2 r}) = O(G k)$, yielding ratio $\Omega(r) = \Omega(\min\{B, k/J\})$.
+
+\emph{Upper bound ($W=1$ randomized algorithm).} The batch-exact algorithm gives $B$. To achieve $O(k/J)$ even with $W=1$ and arbitrary fixed arrival order, draw a single dyadic scale $s = 2^j$ uniformly from $J/3 \le j \le 2J/3$, fix a single dyadic residual $t \in [k/(2J), k/J]$, and run the separated-representative multiplicative-weights predictor of \cref{sec:predictor-persistent} on \emph{distinct first-occurrence types only}, with multiplier $h = 2^{\floor{(\log_2 J)/4}}$ and $\tau = 1/h$. Here $\ln M = O(s(1+\ln J))$, so by \cref{lem:calibration-bound} total updates satisfy $H = O(q(1 + \ln M/\ln h)) = O(s q_s)$!
+
+Instead of freezing menus in phases (which requires random order), maintain $b L$ independent samples from the \emph{current} weight vector $w$ at every step, where $L = h\ceil{4(1+\log_2 J)}$. Whenever a multiplicative update occurs (changing $w$ to $w'$), update each of the $bL$ samples independently via a \emph{maximal coupling} between $w$ and $w'$!
+\begin{itemize}
+  \item Because $b y < 1/h$, the total variation distance between $w$ and $w'$ is at most $(h-1)y < 1/b$, so the number $U$ of samples that change satisfies $\E[U] \le L$ and $\E[U^2] \le L + L^2$.
+  \item Crucially, every changed sample lands in the positive part of $w' - w$, which is supported entirely on candidates covering the \emph{current} request $X$! Hence all $U$ newly sampled prefixes are $(k-t)$-subsets of the \emph{same} set $X$. Their common intersection misses at most $U t$ labels of $X$, so laying out their common intersection first and then each individual tail installs at most $k + t U^2$ virtual nodes! Because $t(L+L^2) = O((k/J) J^{1/2}\log^2 J) = o(k)$, each update costs only $O(k)$ expected installation!
+  \item On non-update steps, all $bL$ current samples miss $X$ with probability $\le e^{-L\tau} \le J^{-4}$; when covered, suffix cost is $\le t \le k/J$.
+\end{itemize}
+Total expected cost for fixed $s$ is $O(k L q_s + k H) + k m J^{-4} + t m = O(k s q_s + k m / J)$. Averaging over $\Theta(J)$ scales $s$ via \cref{lem:dyadic-cut} gives $O(kT/J)$. Shrinking the scale band to $\alpha J \le j \le 2\alpha J$ yields runtime $n^{O(1)} 2^{O_\varepsilon(k^\varepsilon)}$ for any fixed $\varepsilon > 0$.
+\end{proof}
+
+\subsection{Ultra-Long Random Streams and Window Threshold}
+\label{app:long-streams}
+
+\begin{lemma}[Hidden omissions for arbitrary windows]
+\label{lem:all-window-omissions}
+For all $n,k\ge1$ and $1\le W\le n$, each randomized online algorithm has a fixed multiset of $n$ distinct unit-weight $k$-sets on which its expected random-order ratio is $\Omega(\min\{B,k/(1+\ln k)^2\})$, with an absolute constant.
+\end{lemma}
+
+\begin{proof}
+Put $J'=1+\log_2 k$ and $r=\floor{\min\{n/(16W),k/[128(J')^2]\}}$.
+If $r<2$, the target is bounded by an absolute constant and ratio one suffices. Otherwise $n\ge32W$ and $r$ is within an absolute constant factor of the target. Put $d=2\ceil{\log_2(8r)}$. Partition the numbered copies into groups of size $r$ with one possible shorter group. In a private universe of $k+d$ labels per group, choose uniformly disjoint omission sets of $d$ labels, one per request, as in \cref{sec:lb-persistent}. Here $rd\le k/4$ for large $k$. Each balanced group layout costs at most $k+dr\ceil{\log_2 r}=O(k)$, so $T=O(nk/r)$ for every realization.
+
+Split the revelations into complete epochs of $4W$. The expected number of same-group pairs per epoch is at most $\binom{4W}{2}(r-1)/(n-1)\le W/2$, since $(r-1)/(n-1)\le r/n\le1/(16W)$. Fix the entire numbered order, algorithm coins and all omissions revealed before the epoch. A new item's omission is uniform on its group's untouched pool of size at least $3k/4$. Each previously served path has at most $k-\ceil{k/2}$ pool labels outside its depth-$\ceil{k/2}$ prefix. Across at most $r-1$ paths the conditional chance of a compatible old prefix is at most $(r-1)(2/3)^d\le1/8$. Deduct from $4W$ at most $W/2$ expected collisions, $W/2$ expected old-prefix-compatible items, and at most $W$ stranded items. In expectation at least $2W$ distinct groups must create a new depth-$\ceil{k/2}$ prefix and its suffix in this epoch. Groups and creation epochs charge disjoint nodes. There are at least $n/(8W)$ complete epochs, whence $\E[\cost]=\Omega(nk)$. Averaging the hidden labels fixes a multiset for the given algorithm.
+\end{proof}
+
+\begin{proof}[Proof of \cref{thm:extensions-persistent}(2)]
+Write $Q_0 = 1 + \ln k$, $P = 1 + \ln B$, $z = 1 + \lnp(k/P)$, $Z = 1 + \lnp(k/(PQ_0))$.
+
+\emph{Upper bound.} If $z \le \sqrt{Q_0}$, the stream-length-independent $W=1$ algorithm of \cref{app:adv-equal} already gives $O(k/Q_0)$ (and derandomizes over arbitrary stream lengths by re-extracting seeds at distinct-type milestones $m_j = k^j m_0$). Otherwise $P < k$: run the checkpoint predictor of \cref{sec:cost-derand} with $O(P)$ doubling phases, setting $h \approx \exp(z/12)$ and drawing $s$ uniformly from dyadic scales in $[P e^{z/3}, P e^{2z/3}]$ ($\Theta(z)$ scales). Then $s_{\max} = o(k/Q_0^2)$ and $L P Q_0 / s_{\min} = o(Q_0^{-2})$, so averaging $k s q_s / \ln h$ over $\Theta(z)$ scales with $\ln h = \Theta(z)$ gives $O(kT/z^2)$. When $B \le \exp(k^\beta)$ ($0 < \beta < 1$), $z = \Theta_\beta(Q_0)$, giving $O_\beta(kT/Q_0^2)$. For the deterministic bound in this range, $P\le k/Q_0$ when $z>\sqrt{Q_0}$ and $k$ is large. Use the stopped prefix of \cref{sec:cost-derand} with $m_0=\ceil{100k/Q_0^2}$. Its log rank range is at least $\floor{(m_0-2)/2}\ln(\max(W,m_0)/3)$, exceeding $\ln(2(2+kn)^6)$ since $\ln n\le\ln W+P$. Warmup costs $T+km_0=O(kT/Q_0^2)$. Start the logical suffix from empty with the original parameter $P$ and at most $O(P)$ inner phases. The stopped-prefix conditioning and table argument in \cref{sec:cost-derand} apply.
+
+For the remaining arbitrary-length $O(k/Q_0)$ deterministic bound, warm up to $m_0=\ceil{k/J^3}$ distinct types, using one fixed layout per type. Restart the algorithm of \cref{app:adv-equal} at distinct-type counts $m_j=k^j m_0$, supplying only subsequent globally new types until the next milestone. Previously served types reuse their paths. A stage's logical input has at most $M_0=km_j$ rows, independent of the stream length. A table of $(2+kM_0)^6$ tapes accurate within additive one works on every such normalized ordered input. Given the unordered prefix, its last (new) type, and ordered remainder, the earlier prefix is uniformly permuted and has at least $(m_j-1)!$ distinct orders, more than $J$ times that table length. Hence rank reduction increases the uniform-tape expectation by at most $1+1/J$. The last two stages each cost $O(kT/Q_0)$ in expectation by the arbitrary-order bound. All earlier stages together paid at most $km_{j-1}=m_j\le T$ if the last stage starts at $m_j$, apart from the separately bounded warmup. This establishes the claimed deterministic choice for unbounded $P$.
+
+\emph{Two time scales for distinct types or $n/m\le k^d$.}
+Here is a direct construction which works for any $B$. First serve up to $A=\ceil{k/J^3}$ batches exactly. If the stream continues set $p=AW$, $g=\floor{J/8}$ (take $k$ sufficiently large) and $N=\min(n,2^g p)$. An outer learning stage serves positions $p+1,\ldots,N$. Then replace $p$ by $N$ and repeat. Inside one stage the testing starts are $b_i=2^i p<N$, $0\le i<g$. At $b_i$ freeze the predictor at a uniform historical prefix length in
+\[
+ I_i=\{\floor{b_i/2},\ldots,b_i-1\}.
+\]
+Its test set is $b_i+1,\ldots,\min(2b_i,N)$. The $I_i$ are disjoint \emph{within this outer stage} and every test-to-checkpoint length ratio is at most two. The outer growth factor $2^g$ is used only to count stages.
+
+Fix the unordered prefix of length $N$ and let its optimum be $T_N\le T$. Put $a_0=\floor{p/4}$ and also condition on its unordered first $a_0$ copies. The remaining positions to $N$ are uniformly permuted. Ignore those $a_0$ copies in the stage's logical learner, and calibrate sequentially on positions $a_0+1,\ldots,N$. Simulating the already revealed part in host memory is allowed. Take a uniform dyadic $s\in[k^{1/3},k^{2/3}]$, $h\asymp k^{1/16}$ a power of two, and $L=h\ceil{5(1+\ln k)}$. Use the predictor of \cref{sec:predictor-persistent}, installing the frozen menus only as actually used. For types observed by a frozen checkpoint also permit a full layout on their exact historical tree of size $\le T_N$. This covers already calibrated types at the start of the stage. Within the stage memoize the first physically used layout of each type. No service outside the present stage is charged in this upper bound.
+
+Choose the cut widths $q_s$ of an optimal trie for the fixed remaining multiset, of cost at most $T_N$. For a fixed residual $t$, the pathwise sequential hard count is $H_t=O(q_s+s q_s\ln(eK/t)/\ln h)$ by \cref{lem:calibration-bound}, with $K$ the next power of two above or equal to $k$. Frozen hard tests cost at most $2H_t$ in expectation by the disjoint intervals. On an easy test the $bL$ samples miss with probability at most $k^{-5}$. A first service requiring a suffix can be charged only if the type was absent at the checkpoint, because of the full historical layout. Sequential first occurrences number at most $m_N$, the number of distinct types in the length-$N$ prefix. Thus easy misses that require payment number at most $2m_N k^{-5}$ per residual in expectation. Charge $2sm_N$ for base suffixes. There are at most $g$ full historical trees, $O(J)$ residuals per phase, and at most $2q_s L$ sampled prefixes per residual. The resulting expected bound for fixed $s$ is
+\[
+ O\!\left(gT_N+sm_N+kq_s+
+ \frac{k s q_s}{\ln h}+k L gJ q_s+km_Nk^{-5}\right).
+\]
+Indeed $\sum_t t\ln(eK/t)=O(k)$ as in \cref{sec:cost-derand}. Here $s m_N\le k^{2/3}T_N$, $q_s\le T_N/k^{1/3}$ and $L=O(k^{1/16}J)$, so installation and all terms other than $ksq_s/\ln h$ are $o(kT_N/J^2)$. The dyadic budget $\sum_s sq_s\le2T_N$ over $\Theta(J)$ scales makes the remaining term $O(kT_N/J^2)$. This is a per-outer-stage bound, uniform in $p,N,W$.
+
+For deterministic existence, bound the actual stage by its cost started with an empty logical and physical trie, at most $kN$. Given its unordered first $a_0$ copies and ordered remainder this envelope is independent of the first $a_0$ positions' internal order. For each $N,p,k$, Hoeffding and a union bound over $(2+Nk)^{O(Nk)}$ normalized inputs give $(2+Nk)^6$ tapes whose means are within one on the upper side. With rank range $V$ at least twice the table length, rank modulo its length inflates the mean by a factor at most two. Otherwise all but at most 64 of the $a_0$ copies share one type: $a_0\gtrsim k/J^3$, $N/a_0=O(k^{1/8})$, and $\binom{a_0}{64}>2(2+Nk)^6$; the argument by merging smaller counts is as in \cref{app:constants-tail}. Use one fixed layout per type in that stage. For each later copy, the event of this small-rank branch and deletion of a minority from the combined $a_0+1$ unordered sample has probability at most $65/(a_0+1)$. Charging its majority once, the unconditional branch contribution (given the unordered length-$N$ prefix) is $O(k(1+N/a_0))=o(kT_N/J^2)$. These arguments permit each outer stage to reuse early positions for rank extraction, since the bound is from empty and no conditioning on earlier costs is needed.
+
+Warm batches cost $\le AT$. All stages ending by $T/J^2$ together cost at most $kT/J^2$ pointwise by their number of served positions. At most one stage crosses that threshold. Every later complete stage multiplies the endpoint by $2^g$; allowing the truncated final stage leaves $O(1+\ln^+(nJ^2/T)/g)$ remaining. This is $O_d(1)$ since $T\ge m$ and $n/m\le k^d$. Use exact batches alone if $B\le k/J^2$, a choice using known parameters. Together with \cref{lem:all-window-omissions} this yields $\Theta_d(\min\{B,k/Q_0^2\})$, including all-distinct inputs.
+ 
+\emph{Lower bound for short and long logarithmic horizons.}
+If $P\le\sqrt{k}$, then $Z=\Theta(Q_0)$ for large $k$, since $\ln(k/(P Q_0))\ge\tfrac12\ln k-\ln Q_0$. Apply \cref{lem:all-window-omissions}, including when $B/k$ tends to zero or infinity.
+
+For $P>\sqrt k$ put $P_*=\min(P,k/Q_0)$, $g=\floor{k/(P_*Q_0)}\ge1$, $A=8(g+1)$, $H=\floor{P_*/(4\ln A)}$, and $d=\ceil{\ln(12g)/\ln(3/2)}$. A group has $g$ distinct types in each of $H$ stages. Each stage-$j$ type has multiplicity $f_j=A^{H-j}$, so $D_g=g\sum_{j=1}^H f_j$ copies per group. We can fit $G=\floor{n/D_g}\ge256W$ full groups since $\ln D_g\le P_*/4+O(\ln k)$ and $n/W>B-1$. Use one disjoint filler type for any remainder. Write $M=Hg=\Theta(k/[Q_0\ln(eg)])=\Theta(k/(Q_0 Z))$.
+
+Give a group $k+d-1$ original labels. At each transition permanently replace one uniformly selected remaining original by a fresh label. Independently for each type in a stage, temporarily omit $d$ uniform remaining originals and add one private label, yielding exactly $k$ labels. Among the $M$ types in stage order, every consecutive interval of $l$ leaves has residual at most $1+ld+l$: it spans at most $l$ transitions and at most $ld$ temporary omissions. Bisect the list recursively. Subtree sizes at a level sum to $M$, so the binary cost identity gives $O(k+M(d+1)\ln(eM))=O(k)$ per group.
+
+A type is eligible if no strictly later stage of its group has appeared at its first revelation. Its probability of eligibility is $f_j/(f_j+g\sum_{i>j}f_i)\ge7/8$. Split the $GM$ first revelations into blocks of $16W$ and discard a final partial block. Given their sequence of stage indices, within-stage type IDs are uniform permutations independent across stages, by equal multiplicities. Thus same-group probability is $1/G$ across stages and $(g-1)/(Gg-1)\le1/G$ within a stage. Retain at most one eligible type per group and block, dropping first copies still unserved at block end (at most $W$). Deductions for the tail, pairs and window are at most $16W$, $(GM/(16W))\binom{16W}{2}/G$ in expectation, and $GM/16$. With $G\ge256W$, at least $GM/2$ retained types remain in expectation.
+
+Fix $\ceil{k/2}\le b\le\floor{2k/3}$ and let $N_b$ count all depth-$b$ node creations. Charge each retained service to its group's depth-$b$ node. At most $N_b$ charges go to nodes new in their block. For a preexisting node, fix the numbered arrival order and algorithm coins, then condition at creation on the visible labels and on the permanent history through the highest revealed stage $u$ of that group. Any subsequently first-revealed eligible type belongs to $j\ge u$. The node contains at least $b-H-1$ originals. If one has been permanently removed, subsequent matching is impossible. Otherwise these originals occupy at least one third of the surviving pool for large $k$ ($H,d\le k/16$). A specified unrevealed type must avoid them throughout $j-u$ future permanent deletions and $d$ temporary omissions, so its match probability is at most $(2/3)^{j-u+d}$, also for $j=u$ by conditional independence of temporary omissions. An old-node charge comes from a type unrevealed at creation. Conditional expected such charges per installed node are at most $\sum_{v\ge0}g(2/3)^{v+d}\le1/4$. Hence $GM/2\le(5/4)\E N_b$. Summing over $\Theta(k)$ depths gives $\E[\cost]=\Omega(GMk)$ against $T=O(Gk)$; averaging fixes the multiset. Taking $P_*=k/Q_0$ includes $P\ge k/Q_0$.
+
+\emph{Window threshold.}
+If $\rhorand\ge c_0B$, then $B\le k/c_0$ by the trivial $k$ upper bound. The upper bound for polynomial $B$ gives $B=O_{c_0}(k/Q_0^2)$, hence $k=\Omega_{c_0}(B(1+\ln B)^2)$. Conversely if $k\ge cB(1+\ln B)^2$ and $B\to\infty$, then $k/(1+\ln k)^2=\Omega_c(B)$: for $k\le B^2$ use $\ln k\le2\ln B$, and for $k>B^2$ use monotonicity of $u/(1+\ln u)^2$ for $u>e$. The arbitrary-window lemma gives $\Omega_c(B)$, matching the batch upper bound.
+\end{proof}
+
+\subsection{Public i.i.d.\ Distributions}
+\label{app:iid}
+
+\begin{proof}[Proof of \cref{thm:extensions-persistent}(3)]
+Let $\mu_n = \E[T(X_{1:n})]$. We first establish the reciprocal expectation lemma: there exists an absolute constant $C$ such that
+\[
+  \E\!\left[\frac{1}{T(X_{1:n})}\right] \;\le\; \frac{C}{\mu_n}.
+\]
+Indeed, $T$ is monotone and subadditive ($T(I_1 \cup I_2) \le T(I_1) + T(I_2)$) with singletons costing $k$. For any $a \ge k$, splitting an i.i.d.\ $\ell$-sample whenever cumulative cost first exceeds $a$ bounds $\mu_\ell \le (a+k)/\Prb(T_\ell \le a)$. When $\mu_n / a \ge 16$, partitioning $n$ into $j = \floor{\mu_n/(8a)}$ blocks of size $\ell = \floor{n/j}$ forces $\mu_\ell \ge 7a$, so $\Prb(T_\ell \le a) \le 2/7$ and by independence $\Prb(T_n \le a) \le (2/7)^j$. Integrating this exponential tail in $x = \mu_n/a$ gives $\E[1/T_n] \le C/\mu_n$.
+
+\emph{Upper bound for a known distribution.}
+Let $X'_{1:n}$ be an independent training stream drawn from the public law, with optimum $T'$ and $\E T'=\mu_n$. Choose a uniform dyadic $s\in[k^{1/3},k^{2/3}]$. Run \cref{sec:predictor-persistent} on the training sequence with $K=2^{\ceil{\log_2 k}}$, $h\asymp k^{1/16}$ a power of two and $L=h\ceil{5Q_0}$. At one uniform checkpoint $i\in\{0,\ldots,n-1\}$ freeze $bL$ independent slots per residual $t=2s,4s,\ldots,K/2$, using the budget $b$ at that level and leaving a pending-restart level empty. For every possible test type choose its longest compatible frozen prefix, break ties canonically and append its remaining labels in a fixed order. All copies of that type therefore use the same full path. Only paths used by actual test requests are written.
+
+Write $\mathcal D$ for the set of distinct test types, $m=|\mathcal D|$ and $T=T(X_{1:n})$. Let $V_s$ count the frozen virtual menu nodes and let $\Delta_t$ be the gap from $t$ to the next larger residual, with terminal residual $k$. Thus $\sum_t\Delta_t=k-2s$ and $\Delta_t\le t$. In the bound of \cref{lem:telescoping} every type contributes its base $2s$ once. At level $t$, charge an easy sampling miss once per type, and upper bound hard first occurrences by \emph{all} hard positions. This gives the pathwise estimate
+\[
+ \cost\le V_s+2sm+
+ \sum_t\Delta_t\left(
+     \sum_{x\in\mathcal D}\Ind{\text{$x$ easy at $i$, menu $t$ misses $x$}}
+    +\sum_{r=1}^n\Ind{\text{$X_r$ hard at $i$ for $t$}}\right).
+\]
+Here easy and hard refer to pre-activation mass as in \cref{lem:calibration-bound}. Condition on $s,i$, the training history and the entire test multiset, before sampling the frozen slots. For any easy type the probability of missing all slots is at most $(1-1/(bh))^{bL}\le k^{-5}$. By linearity and $\sum_t\Delta_t\le k$, the conditional expected easy charge is at most $km k^{-5}$. Its expected contribution divided by $\mu_n$ is at most $k^{-4}$ since $\E m\le\mu_n$. In the per-instance ratio it is at most $k^{-4}$ as well, because $m\le T$ holds before the menu draws. These estimates hold for arbitrary multiplicities.
+
+For fixed $s,t$ let $p_{s,t}$ denote the probability that a fresh test request is hard at the random checkpoint, and let $q'_s$ be the optimal training trie's cut width. Conditional on the training prefix through $i$, the next training draw and a fresh test draw have the same law. Averaging first over the uniform checkpoint and then over training, the pathwise calibration bound yields
+\[
+ n p_{s,t}\le O\!\left(\E[q'_s]\left(1+
+       \frac{s\ln(eK/t)}{\ln h}\right)\right).
+\]
+The training budget is at most $2q'_s$ at every level, so $\E[V_s\mid s]=O(kLQ_0\,\E[q'_s])$. On each training multiset $q'_s\le T'/s$ and $\E_s[sq'_s]=O(T'/Q_0)$ by \cref{lem:dyadic-cut}. Since $\sum_t\Delta_t\ln(eK/t)=O(k)$ and $\ln h=\Theta(Q_0)$, the expected weighted hard charge, averaged over $s$, is $O(k\mu_n/Q_0^2)$. The expected virtual installation is $O(kLQ_0\mu_n/k^{1/3})=o(k\mu_n/Q_0^2)$. The base is at most $2k^{2/3}m$. Together these prove $\E[\cost]/\mu_n=O(k/Q_0^2)$.
+
+For $\E[\cost/T]$, virtual installation depends only on the independent training and menu draws, so its contribution is $\E[V_s]\,\E[1/T]$; here the first expectation includes the draw of $s$. The base divided by $T$ is at most $2k^{2/3}$. For $n\ge2$ write $T_{-r}$ for the optimum of the other $n-1$ test positions and $T_{n-1}$ for an optimum with this common law. Given $s$, the hard indicator for $X_r$ is independent of $T_{-r}$. By monotonicity and the reciprocal estimate above,
+\[
+ \sum_{r=1}^n\E\!\left[\frac{\Ind{\text{$X_r$ hard at $i$ for $t$}}}{T}
+                      \,\middle|\,s\right]
+ \le n p_{s,t}\E[1/T_{n-1}]
+ =O(n p_{s,t}/\mu_n),
+\]
+where $\mu_n\le\mu_{n-1}+k\le2\mu_{n-1}$. Summing with $\Delta_t$ and using the easy-type bound proves the second $O(k/Q_0^2)$ estimate. When $n=1$, both ratios equal one.
+
+For the fixed known law, average the sum of the two nonnegative criteria $\E_X[\cost]/\mu_n$ and $\E_X[\cost/T]$ over the training and menu randomness. Some single fixed layout mapping attains their sum within the same $O(k/Q_0^2)$ bound, hence attains both bounds. For small $B$ use exact layouts in consecutive batches, which give $\cost\le BT$ pointwise. Choosing by $B$ and $k$ yields the asserted minimum.
+
+\emph{Lower bound for public distribution.} When the integer $r$ below is less than two, ratio one suffices as in \cref{lem:all-window-omissions}. Otherwise publish $G = \ceil{n/r}$ disjoint $(k+d)$-universes ($r = \floor{\min\{n/(16W), k/(128 J^2)\}}$, $d = 2\ceil{\log_2(8r)}$) and draw each request i.i.d.\ by picking a uniform group and deleting $d$ uniform labels. At an epoch boundary the total number of old paths is at most $n$. Averaging their count over the next item's independent uniform group gives at most $n/G\le r$; conditional on the group, each old depth-$\ceil{k/2}$ prefix is avoided by all $d$ omissions with probability at most $(2/3)^d$ for large $k$. Thus a compatible old prefix occurs with probability at most $r(2/3)^d\le1/8$. Same-group pairs in a $4W$ epoch have probability $1/G\le1/(16W)$. The same three deductions as in \cref{lem:all-window-omissions} give $\E[\cost]=\Omega(nk)$, while size-biased group counts $N_g$ satisfy $\E[T] \le kG + nd[1 + \log_2(1+r)] = O(nk/r)$. For $\E[\cost/T]$, Cauchy--Schwarz and $\cost \le nk$ give $\E[\cost/T] \ge (\E[\sqrt{\cost}])^2/\E[T] \ge (\E[\cost])^2 / (nk\,\E[T]) = \Omega(r)$. 
+
+\emph{Unknown i.i.d.\ law and rare types.}
+For $B\ge\exp(ck/Q_0)$ with $c>0$ fixed and $k$ large, take $P_*,g,A,H,d,M,D_g,f_j$ from the staged construction in \cref{app:long-streams}, and put $G=\floor{n/(4D_g)}$. Since $\ln D_g\le P_*/4+O(\ln k)$, we have $G\ge256W$ eventually. Sample the hidden deletion histories once. Conditional on them this is a single fixed law: choose each specific stage-$j$ type independently on every draw with probability $f_j/(G D_g)$. These masses sum to one. A type counts only if it appears by draw $n$ and its first appearance precedes all later stages of its group. Put $h_j=f_j+g\sum_{r>j}f_r$. The event requires a draw from that competing set, and its first member must be the designated type. Its probability is exactly
+\[
+ \frac{f_j}{h_j}\left[1-\left(1-\frac{h_j}{G D_g}\right)^n\right]
+ \ \ge\ \tfrac78(1-e^{-4}),
+\]
+using the geometric multiplicities, $h_j\ge1$ and $n/(G D_g)\ge4$. This bound includes the last stage of multiplicity one.
+
+Block the \emph{observed} first revelations in groups of $16W$. Conditional on their stage-index sequence and its length, type numbers within each stage form a uniform sample without replacement of the $Gg$ numbers, independently across stages. Indeed the conditional law is invariant under the product of independent permutations of those numbers, which acts transitively on the possible lists. Two indices therefore share a group with probability at most $1/G$. Only $GM$ distinct types can be observed. Subtract at most $16W$ for a partial last block, $(GM/(16W))\binom{16W}{2}/G$ in expected colliding pairs and $GM/16$ for pending first requests at block boundaries. From the preceding occurrence bound, the expected retained count is still at least $GM/2$.
+
+Condition on the actual numbered draw sequence, which is independent of the hidden deletions. The old-node survival estimate in \cref{app:long-streams} applies unchanged: a future eligible type at stage offset $v$ matches with probability at most $(2/3)^{v+d}$, with at most $g$ candidates per offset. New nodes receive at most one retained charge at each depth per creation block. Summing depths gives $\E[\cost]=\Omega(kGM)$. Every realized sample is a submultiset of the support up to repetition, so $T\le O(Gk)$ pathwise by the balanced layouts of all groups. Averaging over hidden choices fixes one law for the given algorithm with the same numerator lower bound. The same deterministic ceiling on $T$ then gives $\Omega(M)$ for both $\E[\cost]/\E[T]$ and $\E[\cost/T]$. Since $P_*=\Theta_c(k/Q_0)$, $g=\Theta_c(1)$ and $M=\Theta_c(k/Q_0)$. For the upper bound condition on the sampled multiset and use the uniform-order $O(k/Q_0)$ algorithm; averaging its pointwise guarantee proves both bounds.
+\end{proof}

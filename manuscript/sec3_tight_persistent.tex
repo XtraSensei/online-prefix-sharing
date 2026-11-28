@@ -1,0 +1,241 @@
+\section{Tight Competitive Ratio for Persistent Cache}
+\label{sec:tight-persistent}
+
+We now resolve our central information-theoretic question: under unit weights, equal request length $k$, arbitrary overlap and multiplicities, and uniform random arrival order, what is the exact competitive ratio in the diagonal window regime $B = \ceil{n/W} = \Theta(k)$?
+
+\begin{theorem}[Main Persistent-Cache Tight Bound]
+\label{thm:main-persistent}
+Let $B = \ceil{n/W}$ and fix constants $0 < c_1 \le c_2 < \infty$. For all $n, k, W$ satisfying $c_1 k \le B \le c_2 k$, the strict competitive ratios under uniform random arrival order satisfy
+\[
+  c\,\frac{k}{(1+\ln k)^2} \;\le\; \rhodist \;\le\; \rhorand \;\le\; \rhodet \;\le\; C\,\frac{k}{(1+\ln k)^2},
+\]
+where $c, C > 0$ depend only on $c_1, c_2$. The upper bound allows arbitrary chunk overlap and multiplicities, while the lower bound holds even when all $n$ requests are distinct.
+\end{theorem}
+
+The direct proof occupies \cref{sec:lb-persistent,sec:predictor-persistent,sec:cost-derand}. Afterward, \cref{sec:refinements} summarizes the sharper refinements (explicit constants, high-probability tails, equal-length adversarial arrivals, ultra-long streams, and public i.i.d.\ distributions) whose complete proofs appear in \cref{app:constants-tail,app:adv-long-iid}.
+
+\subsection{Matching Lower Bound Against Randomized Algorithms}
+\label{sec:lb-persistent}
+
+\begin{intuitionbox}[Intuition for the Hidden-Omission Binary-Tree Lower Bound]
+To defeat an online algorithm even under uniform random order, we partition the $n$ requests into disjoint groups of size $r \approx k / \ln^2 k$. Each group owns $k+d$ private labels ($d \approx 2\log_2 r$), and each request in the group is formed by deleting its own secret $d$-element \emph{omission set} $D_i$.
+\begin{itemize}
+  \item \textbf{Why offline pays only $O(k)$ per group:} Put the $k+d-rd$ labels common to the entire group near the root. Arrange the $r$ leaves on a balanced binary tree of height $\ceil{\log_2 r}$, and place leaf $i$'s omitted labels $D_i$ at the entrance of every \emph{sibling subtree} along the path from the root to leaf $i$ (\cref{fig:binary-tree-lb}). Every other leaf $j \neq i$ branches off leaf $i$'s path exactly once, picking up $D_i$ exactly once, while leaf $i$ avoids $D_i$ completely! Each label in $D_i$ is written at most $\ceil{\log_2 r}$ times, so the whole group costs only $k + dr\ceil{\log_2 r} = O(k)$.
+  \item \textbf{Why online pays $\Omega(nk)$ in total:} Slice the stream into epochs of $4W$ revelations. Because each request's secret $d$-subset $D_i$ is drawn uniformly from the remaining untouched pool ($\ge 3k/4$ labels), the chance that $D_i$ completely avoids a previously built prefix of depth $a = \ceil{k/2}$ is at most $(2/3)^d \ll 1/r$. By a union bound over at most $r-1$ old paths in its group, an incoming request can reuse an old deep prefix with probability at most $1/8$. After deducting colliding groups and at most $W$ items left stranded in the window at epoch end, $\Omega(W)$ distinct groups must pay $\Omega(k)$ fresh nodes per epoch.
+\end{itemize}
+\end{intuitionbox}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  treenode/.style={rectangle, rounded corners=3pt, draw=NavyBlue, fill=SoftTint, inner sep=4pt, font=\footnotesize},
+  leaf/.style={rectangle, rounded corners=2pt, draw=ForestGreen, fill=ForestGreen!8, inner sep=3.5pt, font=\footnotesize\bfseries},
+  edge/.style={-Latex, thick, draw=black!70}
+]
+\node[treenode] (common) at (0,0) {Common core ($k+d-rd$ labels)};
+\node[treenode] (L) at (-3.1,-1.35) {Left branch: adds $D_3, D_4$};
+\node[treenode] (R) at (3.1,-1.35) {Right branch: adds $D_1, D_2$};
+\node[leaf] (l1) at (-4.5,-2.75) {Leaf 1: $+D_2$};
+\node[leaf] (l2) at (-1.7,-2.75) {Leaf 2: $+D_1$};
+\node[leaf] (l3) at (1.7,-2.75) {Leaf 3: $+D_4$};
+\node[leaf] (l4) at (4.5,-2.75) {Leaf 4: $+D_3$};
+
+\draw[edge] (common) -- (L);
+\draw[edge] (common) -- (R);
+\draw[edge] (L) -- (l1);
+\draw[edge] (L) -- (l2);
+\draw[edge] (R) -- (l3);
+\draw[edge] (R) -- (l4);
+
+\node[font=\scriptsize, text=black!75, below=3pt of l1] {gets $U \setminus D_1$};
+\node[font=\scriptsize, text=black!75, below=3pt of l2] {gets $U \setminus D_2$};
+\node[font=\scriptsize, text=black!75, below=3pt of l3] {gets $U \setminus D_3$};
+\node[font=\scriptsize, text=black!75, below=3pt of l4] {gets $U \setminus D_4$};
+\end{tikzpicture}
+\caption{Offline balanced binary-tree layout for a disjoint hidden-omission group of size $r=4$. Each omission set $D_i$ (size $d$) is placed at the roots of the sibling subtrees along the path to leaf $i$, so every $D_i$ is written at most $\ceil{\log_2 r}$ times while every leaf collects exactly $U \setminus D_i$.}
+\label{fig:binary-tree-lb}
+\end{figure}
+
+\begin{proof}[Proof of the Lower Bound in \cref{thm:main-persistent}]
+For bounded $k$ the bound follows trivially from $\rho \ge 1$, so assume $k$ is sufficiently large. Write $Q = 1 + \ln k$, and set
+\[
+  r \;=\; \floor{\frac{k}{200 Q^2}}, \qquad d \;=\; 2\ceil{\log_2(8r)}.
+\]
+Partition the $n$ request slots into $\ceil{n/r}$ groups of size $r$ (with at most one smaller tail group of size $r' \le r$). Assign each group $g$ its own disjoint universe $U_g$ of $k+d$ labels. Independently per group, draw an ordered tuple of pairwise disjoint $d$-subsets $D_{g,1}, \dots, D_{g,r_g} \subseteq U_g$ uniformly at random; this is feasible since $rd = O(k/Q) \ll k$. Define request $(g,i)$ to be $R_{g,i} = U_g \setminus D_{g,i}$, so every request has size $k$ and all $n$ requests are distinct. Finally, permute all $n$ numbered requests uniformly at random.
+
+\paragraph{Offline cost.}
+In each group of size $r_g \le r$, place the $k + d - r_g d$ labels common to all requests at the root. Arrange the $r_g$ leaves on a binary tree of height at most $\ceil{\log_2 r}$, and place each $D_{g,i}$ at the entrance of every sibling subtree along the path from the root to leaf $i$. Every leaf $j \neq i$ enters exactly one sibling subtree of leaf $i$, so leaf $j$ collects exactly $U_g \setminus D_{g,j}$. Each label in $D_{g,i}$ appears at most $\ceil{\log_2 r}$ times, so the group cost is at most
+\[
+  k + d r \ceil{\log_2 r} \;\le\; k + O\!\left(\frac{k}{200 Q^2} \cdot Q^2\right) \;=\; O(k).
+\]
+Summing over $\ceil{n/r} = O(n/r)$ groups yields $\OPT(I) = O(nk/r)$ deterministically for every realization of the hidden omissions.
+
+\paragraph{Online cost per epoch.}
+Divide the revelation stream into consecutive epochs of length $L = 4W$. Fix one complete epoch and condition at its start on: (i) the complete sequence of arriving group and within-group IDs across the entire stream, (ii) the algorithm's random bits, and (iii) all omission sets $D_{g,i}$ revealed prior to the epoch. Because the arrival order is independent of the label assignments, for any group $g$ that has already revealed $v$ requests prior to the epoch, the untouched label pool $P_g = U_g \setminus \bigcup_{j\text{ seen}} D_{g,j}$ has size
+\[
+  |P_g| \;=\; k + d - v d \;\ge\; k - r d \;\ge\; \frac{3k}{4}.
+\]
+Conditioned on the history above, the omission set $D_{g,i}$ of any specified unrevealed request $(g,i)$ in group $g$ is uniformly distributed over all $d$-subsets of $P_g$. Every previously served request in group $g$ contains the entire pool $P_g$. Take any depth-$a$ prefix $p$ of an old served path in group $g$, where $a = \ceil{k/2}$. Since the full path has only $k-a$ positions after $p$, we have $|P_g \setminus p| \le k - a \le k/2$. The unrevealed request $(g,i)$ can use prefix $p$ only if $D_{g,i} \subseteq P_g \setminus p$, which happens with conditional probability at most
+\[
+  \frac{\binom{|P_g \setminus p|}{d}}{\binom{|P_g|}{d}}
+  \;\le\; \left(\frac{k - a}{k + d - vd}\right)^d
+  \;\le\; \left(\frac{2}{3}\right)^d.
+\]
+Since all $n$ requests are distinct and served once, group $g$ has at most $r-1$ old paths at the start of the epoch, and disjoint universes prevent cross-group reuse. Because $d = 2\ceil{\log_2(8r)}$ and $(2/3)^2 = 4/9 < 1/2$, a union bound shows that $(g,i)$ can reuse \emph{any} old depth-$a$ prefix with conditional probability at most $(r-1)(2/3)^d \le 1/8$.
+
+Now perform three deductions within the $L = 4W$ revelations of the epoch:
+\begin{enumerate}
+  \item \emph{Distinct groups appearing:} Any pair of positions in the epoch lands in the same group with probability at most $(r-1)/(n-1)$. A group appearing $j \ge 1$ times reduces the distinct-group count by $j-1 \le \binom{j}{2}$. Since $B = \Theta(k)$ implies $rW/n = O(Q^{-2})$, the expected number of distinct groups revealed in the epoch is at least
+  \[
+    4W - \binom{4W}{2}\frac{r-1}{n-1} \;\ge\; \frac{7W}{2}
+  \]
+  for large $k$.
+  \item \emph{Window stranding:} At the end of the epoch, at most $W$ requests can remain unserved in the buffer, so at most $W$ groups can avoid having any epoch member served before the epoch ends.
+  \item \emph{Old-prefix hits:} By linearity of expectation over the $4W$ epoch arrivals, the expected number of epoch requests capable of using an old depth-$a$ prefix is at most $4W \cdot (1/8) = W/2$, which upper-bounds the expected number of groups containing any such request.
+\end{enumerate}
+Subtracting (2) and (3) from (1), at least $7W/2 - W - W/2 = 2W$ distinct groups (in expectation) must have an epoch member served during the epoch whose depth-$a$ prefix did not exist at the epoch's start. Each such group creates at least $k - a + 1 \ge k/2$ brand-new nodes during this epoch (even if another member of the same group writes them first, they are still created during this epoch). Different groups use disjoint labels and different epochs bill disjoint creation times. Since $B = \Theta(k)$ yields at least $\floor{n/(4W)} \ge n/(8W)$ complete epochs, we obtain
+\[
+  \E[\cost] \;\ge\; \frac{n}{8W} \cdot 2W \cdot \frac{k}{2} \;=\; \frac{nk}{8} \;=\; \Omega(nk).
+\]
+Dividing by the deterministic offline upper bound $O(nk/r)$ and averaging over the hidden omissions yields, for every randomized algorithm, a fixed multiset $I$ of distinct requests with ratio $\Omega(r) = \Omega(k / (1+\ln k)^2)$.
+\end{proof}
+
+\subsection{History-Based Multi-Scale Predictor and Relative Entropy}
+\label{sec:predictor-persistent}
+
+We now build the matching upper bound. Fix $J = \floor{\log_2 k}$, $K = 2^{\ceil{\log_2 k}}$ (so $k \le K < 2k$), and $Q = 1 + \ln k$. Draw a single dyadic scale $s$ uniformly at random from the powers of two in $[k^{1/3}, k^{2/3}]$ (there are $\Theta(Q)$ such scales), to be used throughout the stream.
+
+\paragraph{Greedy separated representatives.}
+Maintain a growing list of \emph{representative} requests as the stream is revealed. An arriving request $X$ becomes a new representative if $d(X, R) = |X \setminus R| > s$ for every existing representative $R$. Consider the depth-$(k-s)$ nodes of a fixed optimal trie, numbering $q = q_s$. Any two requests descending from the same depth-$(k-s)$ node share at least $k-s$ labels, so their distance is at most $s$. Consequently, at most one representative can come from each optimal depth-$(k-s)$ node, proving that at most $q = q_s$ representatives are ever created.
+
+For analysis only, when an optimal depth-$(k-s)$ node $u$ (with common prefix label set $C_u$, $|C_u|=k-s$) is first visited by a request $X$, assign to $u$ an already-active representative $R$ satisfying $d(X, R) \le s$ (using $X$ itself if $X$ just became a new representative). By symmetry of $d$ on $k$-sets and the triangle inequality,
+\[
+  |R \setminus C_u| \;\le\; |R \setminus X| + |X \setminus C_u| \;\le\; s + s \;=\; 2s.
+\]
+
+\paragraph{Interval-deletion candidate prefixes.}
+For each dyadic residual length $t \in \{2s, 4s, \dots, K/2\}$ and each representative $R$, construct a deterministic dictionary of $M = M_{s,t}$ candidate prefixes as follows. Place the $k$ labels of $R$ in a fixed canonical order into the first $k$ cells of a $K$-cell array, leaving the last $K-k$ cells empty. Partition the $K$ cells into $2Ks/t$ contiguous \emph{intervals} of width $t/(2s)$ each (an exact integer power of two since $t \ge 2s$). Each candidate chooses $2s$ intervals to delete and retains the first $k-t$ remaining labels of $R$ in their canonical order.
+\begin{itemize}
+  \item \emph{Well-definedness:} Deleting $2s$ intervals removes at most $2s \cdot \frac{t}{2s} = t$ labels, so at least $k-t$ labels of $R$ always remain.
+  \item \emph{Coverage guarantee:} Because $|R \setminus C_u| \le 2s$, some choice of $2s$ intervals covers all of $R \setminus C_u$. Deleting those intervals leaves only labels inside $C_u$, yielding a candidate prefix of length $k-t$ that is a valid prefix for \emph{every} descendant request of node $u$.
+  \item \emph{Dictionary size:} The number of candidates per representative is
+  \[
+    M \;=\; \binom{2Ks/t}{2s}, \qquad\text{so}\quad \ln M \;\le\; 2s \ln\!\left(\frac{eK}{t}\right).
+  \]
+\end{itemize}
+
+\paragraph{Multiplicative-weights calibration with doubling budgets.}
+Fix $(s, t)$ and let $h$ be a power of two within a constant factor of $k^{1/16}$ (so $\ln h = \Theta(Q)$). Maintain a budget $b$ starting at $1$ and doubling whenever triggered. For budget $b$, allocate $bM$ candidate slots (indexed by representative slot $1,\dots,b$ and candidate index $1,\dots,M$) with uniform initial weights $w_0 = \frac{1}{bM}$; slots belonging to not-yet-activated representatives are marked inactive (yet remain in the probability denominator).
+
+Process each revealed request $X$ sequentially in two clean sub-steps:
+\begin{enumerate}
+  \item \emph{Pre-activation prediction check:} Record whether $X$ is \emph{hard to predict} before seeing $X$, meaning either the budget is queued to restart or the total weight $y_{\mathrm{pre}}(X)$ of currently active candidates covering $X$ satisfies $b\,y_{\mathrm{pre}}(X) < 1/h$.
+  \item \emph{Activation and weight update:} First activate $X$ as a new representative if $d(X, R) > s$ for all existing representatives. If the representative count now exceeds $b$, double $b$ and restart with uniform weights (carrying over all already-activated representatives). Otherwise, compute the post-activation covering mass $y(X)$ over active candidates covering $X$. If $b\,y(X) < 1/h$, multiply the weight of every active candidate covering $X$ by $h$ and renormalize all $bM$ slots. If the number of updates in the current budget exceeds $\ceil{2b(1+\ceil{\log_2 M})/\log_2 h}$, flag the budget to double and restart before the next prediction.
+\end{enumerate}
+
+\begin{lemma}[Calibration Mistake Bound]
+\label{lem:calibration-bound}
+For every fixed arrival order and every dyadic $(s, t)$, the final budget satisfies $b \le 2q$ and the total number of pre-activation hard predictions across the entire stream is at most
+\[
+  H_t \;=\; O\!\left(q + \frac{s q \ln(eK/t)}{\ln h}\right).
+\]
+\end{lemma}
+
+\begin{proof}
+Consider the first budget satisfying $b \ge q$. Since at most $q$ representatives are ever created, representative overflow cannot occur in this budget. For each of the at most $q$ optimal depth-$(k-s)$ nodes that appear in the stream, pick its valid covering candidate slot (belonging to its assigned representative), and pad with arbitrary distinct slots to form a set of $b$ slots; let $v$ be the uniform distribution ($1/b$ each) on these $b$ slots.
+
+At the start of this budget, $D(v \| w_0) = \ln M$. Whenever a weight update occurs on request $X$ in step~(2), because step~(2) activates any necessary new representative \emph{before} computing $y(X)$, the comparison slot responsible for $X$'s optimal node is already active and covers $X$. Its weight is multiplied by $h$, while the normalization constant is $Z = 1 + (h-1)y(X) < 1 + 1/b$ since $b y(X) < 1/h$. Hence the KL divergence changes by at most
+\[
+  D(v \| w') - D(v \| w) \;=\; \ln\bigl(1 + (h-1)y(X)\bigr) - v(\text{active covering slots})\ln h \;\le\; \frac{1}{b} - \frac{\ln h}{b} \;=\; -\frac{\ln h - 1}{b}.
+\]
+Because $D(v \| w) \ge 0$, the total number of updates in this budget is at most $\frac{b \ln M}{\ln h - 1} < \ceil{2b(1+\ceil{\log_2 M})/\log_2 h}$ for sufficiently large $k$, so this budget \emph{never restarts}. (Remark: even if one instead updated using pre-activation weights, at most $q \le b$ updates occur on representative-activation steps, each increasing $D(v\|w)$ by at most $\ln(1+1/b) \le 1/b$ for a total increase of at most $1$, which is still absorbed by the factor-$2$ headroom in the restart threshold.)
+
+Consequently $b \le 2q$. Summing the update thresholds geometrically over budgets $b = 1, 2, \dots, b_{\max} \le 2q$ gives $O(q + q\ln M / \ln h)$ total weight updates. Every pre-activation hard prediction that does not trigger a weight update must coincide with either a representative activation ($\le q$ times) or a budget restart ($\le O(\log q)$ times). Substituting $\ln M \le 2s \ln(eK/t)$ completes the proof.
+\end{proof}
+
+\subsection{From Calibration Bounds to Online Cost and Derandomization}
+\label{sec:cost-derand}
+
+\begin{proof}[Proof of the Upper Bound in \cref{thm:main-persistent}]
+\emph{Randomized online algorithm.} Serve the first window of $W$ requests via an exact batch layout (\cref{rem:small-batch-dp}), paying at most $T$. Meanwhile, run the calibration predictor of \cref{sec:predictor-persistent} in the background on every revealed item from position $1$ onward (using no algorithm randomness beyond the single uniform choice of $s \in [k^{1/3}, k^{2/3}]$).
+
+Serve the remainder of the stream in doubling phases $p = W, 2W, 4W, \dots$, where phase $p$ serves positions $p+1, \dots, \min(2p, n)$ (still obeying the rolling window $W$ by serving items immediately as they arrive). At the start of phase $p$, draw one checkpoint $i_p$ uniformly from $H_p = \{\floor{p/2}, \dots, p-1\}$. For each dyadic $t \in \{2s, 4s, \dots, K/2\}$, let $b$ and $w$ be the budget and weights at checkpoint $i_p$ (if a restart is pending at $i_p$, leave that level's menu empty), and sample $b L$ independent candidate slots from $w$, where $L = h\ceil{5Q}$. Ignore inactive slots; the active sampled candidates form the phase's frozen menu at level $t$. When serving a new request type $X$, use the longest available menu prefix across all levels and append $X$'s remaining labels in fixed order; repeat occurrences reuse the first layout at zero cost.
+
+\paragraph{Expected cost for fixed $s$.}
+Let us tally the virtual menu installation cost and the first-occurrence suffix cost:
+\begin{itemize}
+  \item \emph{Menu installation:} There are $O(\log B) = O(Q)$ phases and $O(Q)$ residual levels $t$. In each phase and level, $b \le 2q$, so at most $2qL$ prefixes of length $\le k$ are sampled, costing $O(k L Q^2 q)$ in total.
+  \item \emph{Hard-prediction misses:} By \cref{lem:exchangeability,lem:calibration-bound}, for each $t$ the expected number of test positions hitting a pre-activation hard prediction is at most $2 H_t$.
+  \item \emph{Easy-prediction sampling misses:} If a test item $X_u$ is not hard at checkpoint $i_p$, then $y_{\mathrm{pre}}(X_u) \ge 1/(bh)$, so the probability that all $bL$ independent samples miss $X_u$ is at most $(1 - 1/(bh))^{bL} \le e^{-L/h} \le e^{-5Q} \le k^{-5}$. Multiplying by $\Ind{X_u \notin \{X_1,\dots,X_{i_p}\}}$ and applying \cref{lem:exchangeability}, easy-prediction misses contribute at most $2 m k^{-5}$ expected first-occurrence misses per level $t$.
+\end{itemize}
+Applying \cref{lem:telescoping} to each of the $m$ first-occurrence types gives total expected suffix cost at most $2sm + \sum_t t \cdot (2H_t + 2mk^{-5})$. Using the convergent dyadic sum
+\[
+  \sum_{t \in \{2s, 4s, \dots, K/2\}} t \ln\!\left(\frac{eK}{t}\right)
+  \;\le\; K \sum_{j \ge 1} 2^{-j}(1 + j\ln 2) \;=\; O(k),
+\]
+the expected total cost for fixed $s$ is
+\[
+  O\!\left(T + s m + k q + \frac{k s q}{\ln h} + k L Q^2 q\right).
+\]
+Now average uniformly over the $\Theta(Q)$ dyadic scales $s \in [k^{1/3}, k^{2/3}]$. Because $T \ge \max(k, m)$, $s \le k^{2/3}$, $s \ge k^{1/3}$, $L = O(k^{1/16} Q)$, and $s q_s \le T$:
+\begin{itemize}
+  \item $sm \le k^{2/3} T = o(kT/Q^2)$;
+  \item $k q \le k^{2/3} (s q) \le k^{2/3} T = o(kT/Q^2)$;
+  \item $k L Q^2 q = O(k^{1 + 1/16 - 1/3} Q^3 \cdot sq) = O(k^{35/48} Q^3 T) = o(kT/Q^2)$.
+\end{itemize}
+The single dominant term is $ksq / \ln h$. Here $\ln h = \Theta(Q)$ supplies the \emph{first} logarithmic factor, and \cref{lem:dyadic-cut} gives $\E_s[s q_s] = O(T/Q)$, supplying the \emph{second} logarithmic factor. Thus $\E[\cost] = O(kT/Q^2)$.
+
+\paragraph{Deterministic derandomization via prefix-order entropy.}
+We eliminate all internal randomness by harvesting entropy from the random arrival order of a short warmup prefix:
+\begin{enumerate}
+  \item \emph{Warmup stopping time:} Serve the first window of $W$ requests optimally (cost $\le T$), and continue serving subsequent requests while recording each first-time type (cost $\le k$ per new type) until we have revealed at least $W$ requests \emph{and} seen at least $m_0 = \ceil{k/Q^3}$ distinct types. Let $L_0 \ge W$ be this stopping time. Warmup costs at most $T + k m_0 = O(kT/Q^2)$ since $T \ge k$. If the stream ends before reaching $m_0$ types, the entire stream already costs $O(kT/Q^2)$.
+  \item \emph{Entropy in the stopped prefix:} Condition on the unordered multiset of the first $L_0 - 1$ requests, the $L_0$-th request $X_{L_0}$, and the entire ordered suffix $(X_{L_0+1},\dots,X_n)$. Observe that the first $L_0 - 1$ requests remain \emph{uniformly permuted}: if $L_0 > W$, then $X_{L_0}$ is the unique item pushing the distinct-type count from $m_0 - 1$ to $m_0$, an event invariant under arbitrary permutations of the first $L_0 - 1$ items; if $L_0 = W$, the stopping condition holds for every permutation of the first $W$ items, so fixing $X_W$ still leaves the first $W-1$ items uniformly permuted with at least $m_0 - 1$ distinct types. With $N_0 = L_0 - 1 \ge \max(W-1, m_0-1)$ items and $u \ge m_0 - 1$ distinct types, the number of distinguishable permutations $V$ is minimized when one type holds $N_0 - u + 1$ copies and the rest hold $1$, giving
+  \[
+    \ln V \;\ge\; \ln\frac{N_0!}{(N_0 - u + 1)!} \;\ge\; \floor{\frac{m_0 - 2}{2}} \ln\!\left(\frac{\max(W, m_0)}{3}\right).
+  \]
+  Because $n = O(kW)$, for large $k$ this strictly exceeds $\ln\bigl[2(2+kn)^6\bigr]$.
+  \item \emph{Universal tape table:} For suffixes of length $\le n$, canonicalizing labels into $\{1,\dots,kn\}$ leaves at most $(1+kn)^{O(kn)}$ normalized sequences. Every random tape incurs cost in $[0, kn]$. By Hoeffding's inequality~\cite{Hoeffding63} and a union bound over all normalized sequences, there exists a fixed table of $S_{\mathrm{tab}} = \ceil{(2+kn)^6}$ tapes whose average cost on \emph{every} normalized sequence exceeds the true randomized expectation by at most $1$ (since $2 S_{\mathrm{tab}} / (kn)^2 \gg kn \ln(kn)$).
+  \item \emph{Executing the suffix:} Deterministically index the table by the lexicographic rank of the first $L_0 - 1$ requests modulo $S_{\mathrm{tab}}$. Since $V > 2 S_{\mathrm{tab}}$, conditioned on the ordered suffix every tape is selected with probability at most $2/S_{\mathrm{tab}}$. Run the randomized algorithm from an empty logical state on the remaining suffix (keeping already-cached physical nodes only helps), which has $\le O(Q)$ phases and offline optimum $\le T$. Taking expectation first over the prefix rank (losing at most a factor $2$ plus additive $1$) and then over the uniform random suffix yields deterministic expected cost $O(kT/Q^2)$. \qedhere
+\end{enumerate}
+\end{proof}
+
+\subsection{Refinements: Leading Constants, High Probability, Adversarial Order, Long Streams, and i.i.d.\ Arrivals}
+\label{sec:refinements}
+
+The techniques of \cref{sec:tight-persistent} extend cleanly across five natural directions; full proofs are collected in \cref{app:constants-tail,app:adv-long-iid}.
+
+\begin{theorem}[Explicit Leading Constants and Validation Tail Bound; proved in \cref{app:constants-tail}]
+\label{thm:constants-tail}
+Let $c_1 k \le B \le c_2 k$ and $k \to \infty$, with $Q = \ln k$ and $Q_0 = 1 + \ln k$.
+\begin{enumerate}
+  \item \emph{Leading constant bracket:} Uniformly over $c_1 k \le B \le c_2 k$,
+  \[
+    \frac{\ln 2}{e} - o(1) \;\le\; \frac{(\ln k)^2}{k}\,\rhodist \;\le\; \frac{(\ln k)^2}{k}\,\rhodet \;\le\; \ln 2 + o(1).
+  \]
+  Moreover, if the input has $m \le k \exp(o(Q/\ln Q))$ distinct types (covering $W=1, n=\Theta(k)$), the upper constant improves to $\ln 2 / \cosh(1) + o(1)$. If each arrival additionally reveals its node IDs at every integer cut of a fixed optimal binary hierarchy, the optimal leading constant is \emph{exact}: $(\ln 2/e + o(1)) k/\ln^2 k$, achieved by a deterministic $\poly(n,k)$-time algorithm.
+  \item \emph{Single-permutation high probability:} In each phase and for each dyadic pair $(s,t)$, validate $D=\ceil{128k/Q_0^2}$ candidate menus on a holdout sample and retain one minimizer for that pair. With one retained menu for each of the $\Theta(Q_0^2)$ pairs per phase, a deterministic online algorithm satisfies, for every fixed multiset $I$,
+  \[
+    \Prb_{\pi}\!\left(\cost > C \frac{kT}{Q_0^2}\right) \;\le\; \exp\!\left(-c \frac{k}{Q_0^2}\right),
+  \]
+  where $C,c>0$ are uniform over the diagonal interval. Using $D=\ceil{128k/Q_0}$ candidates per pair in each phase gives a deterministic algorithm with the instance-sensitive guarantee
+  \[
+    \Prb_\pi\!\left(\cost>C_1 kT/Q_0^2\right)
+    \ \le\ C'\exp[-c'\min\{T/Q_0^2,k/Q_0\}].
+  \]
+  Both menu counts are chosen before observing $T$. Conversely, on $W=1, n=k$ with distinct requests, no randomized algorithm can beat failure probability $\exp(-O(k/Q_0))$ at any fixed $O(k/Q_0^2)$ competitive factor.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Equal-Length Adversarial Order, Long Random Streams, and Public i.i.d.\ Arrivals; proved in \cref{app:adv-long-iid}]
+\label{thm:extensions-persistent}
+Consider equal-length unit-weight $k$-chunk requests under persistent caching, with $Q_0 = 1 + \ln k$ and $P = 1 + \ln B$.
+\begin{enumerate}
+  \item \emph{Equal-length adversarial arrival:} For any oblivious fixed arrival sequence and any $W$, the optimal randomized competitive ratio is $\Theta(\min\{B, k/Q_0\})$, even when all requests are distinct---saving exactly one logarithm over variable-length inputs (\cref{thm:adv-persistent}), and one logarithm fewer than random order (\cref{thm:main-persistent}). The $O(k/Q_0)$ upper bound uses only window $W=1$ and runs in time $n^{O(1)} 2^{O_\varepsilon(k^\varepsilon)}$ for any fixed $\varepsilon > 0$.
+  \item \emph{Ultra-long random streams and window threshold:} For all $n,k,W$, writing $z = 1 + \lnp(k/P)$ and $Z = 1 + \lnp(k/(PQ_0))$,
+  \[
+    c\min\!\left\{B,\, \frac{k}{Q_0 Z}\right\} \;\le\; \rhorand \;\le\; \rhodet \;\le\; C\min\!\left\{B,\, \frac{k}{\max\{Q_0, z^2\}}\right\}.
+  \]
+  For every fixed $0<\beta<1$, $B\le\exp(k^\beta)$ gives the tight bound $\Theta_\beta(\min\{B,k/Q_0^2\})$ for arbitrary multiplicities. Independently, for every fixed $d\ge0$ and all $n,k,W$, the tight bound on inputs with $n/m\le k^d$ is $\Theta_d(\min\{B,k/Q_0^2\})$. The all-distinct case has $d=0$. Moreover, as $B \to \infty$, achieving worst-case ratio $\Theta(B)$ requires and suffices $k = \Omega(B(1+\log B)^2)$.
+  \item \emph{Public i.i.d.\ distributions:} When requests are drawn i.i.d.\ from a known distribution, the optimal deterministic and randomized competitive ratios for \emph{both} $\E[\cost]/\E[T]$ and $\E[\cost/T]$ are $\Theta(\min\{B, k/Q_0^2\})$ across all parameters $n,k,W$. When the distribution is unknown, $B \ge \exp(c k / Q_0)$ forces both ratios up to $\Theta_c(k/Q_0)$.
+\end{enumerate}
+\end{theorem}

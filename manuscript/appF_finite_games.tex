@@ -1,0 +1,66 @@
+\section{\texorpdfstring{Exact Finite Zero-Sum Games and Fixed-$n$ Convergence Rate}{Exact Finite Zero-Sum Games and Fixed-n Convergence Rate}}
+\label{app:finite}
+
+This appendix provides the exact formulations for $n \in \{2, 3, 4\}$ summarized in \cref{sec:finite-games} and proves the fixed-$(n, W)$ convergence rate $B - \rhorand(n,k,W) = \Theta_{n,W}(k^{-1/2})$.
+
+\subsection{Two, Three, and Four Requests}
+
+\paragraph{Two requests ($n=2, W=1$).}
+Suppose two $k$-sets share $k-d$ labels, so $T = k + d$. Under a uniformly random permutation of the first request, its $d$ non-shared labels split the $k-d$ shared labels into $d+1$ symmetric intervals; the expected length of the initial shared run before the first non-shared label is $(k-d)/(d+1)$. Thus serving the first request uniformly and the second by longest prefix yields cost $2k - (k-d)/(d+1)$. Conversely, uniformly renaming labels for fixed $d$ makes every first-request layout achieve this exact expectation, giving $\rhorand(2,k,1) = \max_{0 \le d \le k} \frac{2k - (k-d)/(d+1)}{k+d}$. For deterministic algorithms, coloring every $k$-set by the rank of its first output label and applying Ramsey's theorem yields an infinite monochromatic set; taking $k+1$ ordered labels of common first-output rank $j$ and deleting the $j$-th or $(j+1)$-th label forces cost $2k$ against $T = k+1$, matching $\rhodet(2,k,1) = 2k/(k+1)$.
+
+\paragraph{Three and four requests: finite zero-sum games.}
+For $n = 3$, up to label renaming and row permutation, every input multiset is determined by its \emph{shape} $(z, a, b, c)$, where $z$ is the triple intersection size and $a \le b \le c$ are the sorted pairwise intersection sizes ($0 \le z \le a \le b \le c \le k$, $b + c - z \le k$), with exact offline cost $T = 3k - z - c$. By uniformly renaming labels before running any randomized algorithm, optimal strategies depend only on the unlabeled Venn-region history:
+\begin{itemize}
+  \item At $W = 1$, after uniform first path $A$, the algorithm observes the subset $S \subseteq \{1,\dots,k\}$ of positions along $A$ present in $B$ and chooses how to interleave $S$ with $k-|S|$ fresh labels for $B$. If $A$ and $B$ share $h_{12}$ initial nodes and their length-$h$ prefixes hold $i, j$ labels of $S$ (union size $v$), inclusion--exclusion gives the exact conditional probability that $C$ reuses depth $\ge h$:
+  \[
+    P(a,z,i)p + P(a,z,j)q - P(a,z,v)pq, \qquad
+    P(M,u,l) = \frac{\binom{u}{l}}{\binom{M}{l}},
+  \]
+  where $p = P(k-a, b-z, h-i)$ and $q = P(k-a, c-z, h-j)$.
+  \item At $W = 2$, seeing $A, B$, symmetry allows choosing one uniformly as first path $P$; once $C$ arrives, optimal endgame cost is $3k - \min(h_B, h_C) - \max\{|B \cap C|, h_B, h_C\}$.
+\end{itemize}
+Analogously, for $n = 4$, shapes are orbits of the $15$ nonempty Venn-region sizes, and endgame cost after fixing a subset of paths is $4k - \max_H \sum_{v\text{ internal}} b_v$ over the $15$ labeled $4$-leaf binary trees (where $b_v$ is the longest common initial segment of fixed paths under $v$ contained in all free requests under $v$). Writing primal strategy probabilities $p_{s,u}$ and dual adversary shape probabilities $y_I$ gives a finite zero-sum matrix game whose primal upper bound $\max_I \sum_{s,u} p_{s,u} c_{I,s,u}$ and dual lower bound $\sum_s \min_u \sum_I y_I c_{I,s,u}$ are verified to match as exact rational numbers in \texttt{finite\_minimax.py} and \texttt{finite\_four\_paths.py}, producing \cref{tab:finite-games}.
+
+\paragraph{Forced mixing in the three-request certificate.}
+For $n=3,k=6,W=1$, let $p$ be the stored primal strategy and $V=21199/14874$. For each of the 80 shapes compute $c_I=\sum_{s,u}p_{s,u}c_{I,s,u}$ using the observation and payoff arrays in \texttt{finite\_minimax.py}, function \texttt{stored(6,1)}. In the order (triple overlap, three sorted pair overlaps), the shapes attaining $c_I=V$ are exactly
+\[
+ I_1=(3,4,4,5),\qquad I_2=(4,4,4,5),\qquad I_3=(5,5,5,5).
+\]
+The largest $c_I$ on the other 77 shapes is $475778/334665=V-2399/669330$. Any optimal adversary must put its entire mass on the three maximizers: otherwise this primal strategy would have mean cost strictly below $V$. Write their probabilities as $x,y,z$. At each of the two observation masks where $p$ mixes, its two actions must tie against an optimal adversary. In masks $27$ and $61$ (integer bitmasks of surviving positions on the first path), subtract the baseline action's payoff from the other supported action's payoff separately for $I_1,I_2,I_3$:
+\[
+\begin{array}{c|rrr}
+ s & I_1&I_2&I_3\\\hline
+ 27&-1/720&1/270&0\\
+ 61&-1/1800&1/810&1/24 .
+\end{array}
+\]
+These are entries $c_{I,s,u}-c_{I,s,u_{\rm base}}$ of the same exact arrays. The two zero dot products give $y=3x/8$ and $z=x/450$. Normalization fixes $(x,y,z)=(1800,675,4)/2479$, with all three entries positive. This also proves uniqueness of the optimal distribution on shapes in this reduced game.
+
+\subsection{\texorpdfstring{Fixed-$n$ Convergence Rate: $B - \rhorand(n,k,W) = \Theta_{n,W}(k^{-1/2})$}{Fixed-n Convergence Rate}}
+
+\begin{theorem}[Fixed-Stream Convergence Rate]
+\label{thm:fixed-n-rate}
+Fix integers $n \ge 2$ and $1 \le W < n$, and let $B = \ceil{n/W}$. On general unit-weight $k$-chunk inputs (even when restricted to distinct requests), as $k \to \infty$,
+\[
+  B - \rhorand(n,k,W) \;=\; \Theta_{n,W}\!\left(k^{-1/2}\right).
+\]
+More precisely, $\liminf_{k\to\infty} \sqrt{k}\,(B - \rhorand) \ge 2\sqrt{(B-1)\Delta_{n,W}}$, where
+\[
+  \Delta_{n,W} \;=\; \sum_{j=1}^{B} \frac{\binom{\floor{n/2}}{w_j} + \binom{\ceil{n/2}}{w_j}}{\binom{n}{w_j}} \;>\; 0
+\]
+($w_j$ is the size of the $j$-th fixed batch). In particular, $\rhorand(3,k,2) = 2 - 2\sqrt{5/k} + O(1/k)$.
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound (gap $\ge \Omega(k^{-1/2})$).} In an optimal binary hierarchy of cost $T = k + \sum_{v\text{ int}} r_v$, restrict the tree to fixed batch $j$ (size $w_j$): an internal node $v$ contributes to batch $j$ only if batch $j$ hits \emph{both} subtrees of $v$. Separating $v$'s leaves into any balanced bipartition minimizes the probability of hitting only one side, giving probability at least $[\binom{\floor{n/2}}{w_j} + \binom{\ceil{n/2}}{w_j}]/\binom{n}{w_j}$ that $v$ is saved in batch $j$. Summing over $j = 1,\dots,B$, the sum of independent batch optima has expectation at most $BT - \Delta_{n,W}(T - k)$.
+
+Now refine the batch-exact algorithm slightly: in batch~$1$, order the batch's common intersection \emph{uniformly at random} at the root; in every subsequent batch $j \ge 2$, reuse the longest prefix of batch~$1$'s first path that is contained in batch $j$'s common intersection before branching optimally. Let $k - r$ be the global intersection of all $n$ requests ($r \le T - k$). Batch~$1$'s common intersection contains at most $r$ extra labels beyond the global intersection, so by the symmetric interval formula each batch $j \ge 2$ reuses at least $(k-r)/(r+1)$ nodes from batch~$1$ in expectation! Hence
+\[
+  B - \frac{\E[\cost]}{T} \;\ge\; \frac{\Delta_{n,W}(T - k) + (B-1)(k-r)/(r+1)}{T}.
+\]
+If $T - k \gg \sqrt{k}$, the first term alone already exceeds $\omega(k^{-1/2})$; otherwise $T = k + O(\sqrt{k})$ and AM--GM gives $\Delta_{n,W}(r+1) + (B-1)(k+1)/(r+1) \ge 2\sqrt{\Delta_{n,W}(B-1)(k+1)}$, yielding the stated lower bound on $B - \rhorand$.
+
+\emph{Lower bound (gap $\le O(k^{-1/2})$).} Construct $n$ distinct requests from a single universe of $k + d$ labels by deleting $n$ pairwise disjoint uniform random $d$-subsets with $d = \floor{\sqrt{k}}$; offline balanced trees cost $T \le k + O_n(d)$. Partition the stream into $B$ consecutive intervals of length $W$ (last interval $\le W$). Interval~$1$ pays $k$. In each interval $j \ge 2$, at least one newly revealed request must be served during interval $j$. Let $H_j$ be the longest prefix of any of the $\le n$ pre-interval paths usable by any arrival in interval $j$. For $h > (n-2)d$, a union bound over at most $n$ old paths and $W$ interval arrivals gives $\Prb(H_j \ge h) \le \min\{1, nW \exp[-d(h - (n-2)d)/k]\}$. Summing over $h$ yields $\E[H_j] = O_{n,W}(d + k/d) = O_{n,W}(\sqrt{k})$. Thus interval $j$ pays at least $k - \E[H_j]$ in expectation, giving $\E[\cost] \ge Bk - O_{n,W}(\sqrt{k})$ and hence $\E[\cost]/T \ge B - O_{n,W}(k^{-1/2})$.
+
+\emph{Exact $(n,W) = (3,2)$ second-order term.} Write $z = k - h$ and let the three pairwise intersections above $z$ be $x \le y \le u$ ($h \ge y + u$, $T = k + 2h - u$). Putting the visible pair's common intersection uniformly first yields expected triple-shared prefix $\ge z/(a-z+1)$ and endgame extra savings $\ge z + (2u+y)/3$; applying AM--GM $5d + (k-h)/(d+1) \ge 2\sqrt{5(k-h)} - 5$ to $d \in \{y, u\}$ proves $2 - \E[\cost]/T \ge 2\sqrt{5/k} - O(1/k)$, matched by the symmetric shape $x = y = u = \floor{\sqrt{k/5}}$, $z = k - 2d$.
+\end{proof}

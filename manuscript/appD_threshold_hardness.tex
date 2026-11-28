@@ -1,0 +1,61 @@
+\section{CLIQUE Hardness of the Multiplicative Predictor's Threshold Bit}
+\label{app:hardness}
+
+This appendix gives the complete proof of \cref{thm:threshold-hardness}, reducing the NP-complete problem $\mathrm{CLIQUE}$~\cite{Karp72} to deciding the update threshold bit of the separated-representative multiplicative-weights predictor from \cref{sec:predictor-persistent} under genuine uniform random arrivals with $n = k$ and $W = 1$.
+
+\begin{proof}[Proof of \cref{thm:threshold-hardness}]
+Let $(F, \ell)$ be an instance of $\mathrm{CLIQUE}$ on $v$ vertices with target clique size $2 \le \ell \le v$, and write $c = \binom{\ell}{2}$. Small $v$ or edgeless graphs are solved directly. Let $Q$ be the smallest power of two $\ge v + 2$, and set
+\[
+  r = Q^{20}, \qquad s = r/2, \qquad k = s^3, \qquad L = Q^8, \qquad
+  M = \binom{2r}{r}, \qquad \nu = \floor{\log_h M} - \frac{(2c-1)L}{4},
+\]
+where $h = 2^{\floor{(\log_2 k)/16}}$ is the predictor's update multiplier and $s = k^{1/3}$ is a valid predictor scale. Choose $K = k$ and $t = k/2$: the anchor $R$'s $k$ labels partition into $2r$ equal buckets, and each of the $M = \binom{2r}{r}$ candidates deletes $r$ buckets and keeps all remaining $k/2$ labels. Thus any request replacing one anchor label in each bucket of a subset $B$ forces every covering candidate $D$ to satisfy $B \subseteq D$.
+
+\paragraph{Splitting a long constraint into six short boosting requests.}
+Assign each vertex of $F$ one bucket. Choose a disjoint set $P$ of $r - \ell$ buckets and split $P$ as evenly as possible into four blocks $P_1, P_2, P_3, P_4$ (each of size $\le r/4$). Fix a subset $G \subseteq P$ of size $r/8$. Build a multiset of $n = k$ requests:
+\begin{itemize}
+  \item \emph{Edge requests:} For each edge $e \in E(F)$, insert $L$ copies of a request missing bucket set $G \cup e$ (total $U = |E(F)|L$ copies, with $U \log_2 h = o(r)$).
+  \item \emph{Six boosting requests:} For each of the $\binom{4}{2} = 6$ pairs $1 \le i < j \le 4$, define a request missing bucket set $P_i \cup P_j$ (size $\le r/2 = s$, so distance $\le s$ from $R$!). Insert $2\nu$ boosting copies in total, balanced across the six types to within $\pm 1$.
+  \item \emph{Padding:} Pad the remaining $k - U - 2\nu$ copies with the anchor $R$ itself.
+\end{itemize}
+All parameters and bit lengths are polynomial in $v$. Under a uniform random permutation of these $n = k$ requests, the first arrival is $R$ with probability $1 - o(1)$, in which case $R$ becomes the sole representative throughout (every edge and boosting request has distance $\le s$ from $R$), and up to the $\nu$-th boosting arrival at most $\nu + U$ updates occur---strictly below the budget-$1$ restart limit, keeping threshold $1/h$ active throughout.
+
+\paragraph{Concentration at boosting ranks $\nu - 3$ and $\nu$.}
+Assign independent uniform $[0, 1]$ arrival times to all $n$ requests. By Hoeffding's inequality and a union bound, with probability $1 - o(1)$: (i) up to the $\nu$-th boosting arrival, each of the six boosting types appears at most $\nu/6 + o(\nu)$ times, and (ii) at both the $(\nu-3)$-th and $\nu$-th boosting arrivals, every edge $e \in E(F)$ has appeared between $L/2 - \delta$ and $L/2 + \delta$ times, where $\delta = L/[32(c+1)]$. For (i), the hypergeometric sample of $\nu$ boosters has deviations below $\nu^{2/3}$ with probability $1-o(1)$. For (ii), take the two fixed times $1/2\pm1/[200(c+1)]$. Hoeffding for the $2\nu$ booster times brackets both target ranks between them with probability $1-o(1)$. Each edge's endpoint counts deviate from their means by at most $L/[100(c+1)]$ except with probability $2e^{-\Omega(L/(c+1)^2)}$. Union bound over both times and all edges and use monotonicity. Intersect this event with a neutral first arrival.
+
+\paragraph{Incomplete candidates are negligible.}
+Call a candidate $D$ \emph{complete} if $P \subseteq D$, and write $Z_P$ for the actual unnormalized weight of all complete candidates (which cover all six boosting types). For any incomplete candidate $D \not\supseteq P$, let $a \in \{0,1,2,3\}$ be the number of full blocks $P_i$ contained in $D$:
+\begin{itemize}
+  \item If $a \le 1$, $D$ receives zero boosting multipliers; to receive any edge multiplier it must contain $G$ ($|G|=r/8$), leaving at most $2^{-r/8} M$ such candidates times $h^U = 2^{o(r)}$, total $\le 2^{-\Omega(r)} M$.
+  \item If $a \in \{2, 3\}$, $D$ covers at most $\binom{a}{2}$ boosting types (total weight factor $\le h^{\binom{a}{2}\nu/6 + o(\nu)} \le 2^{r/3 + o(r)}$ for $a=2$, or $2^{r+o(r)}$ for $a=3$, since $\nu \log_2 h \le 2r$), while the number of ways to fill the remaining $u = r - ar/4 + O(v)$ free slots out of $r + u$ available buckets has base-$2$ logarithm at most $1.5 H_2(1/3)r \approx 1.377r$ (for $a=2$) or $1.25 H_2(1/5)r \approx 0.902r$ (for $a=3$). In both cases the combined exponent is strictly below $2r - \Omega(r)$, whereas $M \ge 2^{2r}/(2r+1)$!
+\end{itemize}
+Hence across all checkpoints up to boosting rank $\nu$, all incomplete candidates compatible with any edge or boosting request have combined weight at most $\eta M$ with $\eta = 2^{-\Omega(r)}$, the total incomplete weight is at most $(1+\eta)M$, and the total weight of \emph{all} candidates is at least $M$. Indeed every candidate starts with unit weight; only incomplete candidates covered by a special request can gain weight, and their entire boosted contribution is $O(2^{-\Omega(r)}M)$ by the same count (at most six boosting patterns and polynomially many edge patterns). Enlarge $\eta$ within $2^{-\Omega(r)}$ if necessary.
+
+\paragraph{Separating clique vs.\ non-clique at the threshold.}
+\begin{itemize}
+  \item \emph{No $\ell$-clique:} Every complete candidate has only $\ell$ free buckets beyond $P$, covering at most $c-1$ edges of $F$, and there are at most $(2r)^\ell$ complete candidates. Thus up to rank $\nu$,
+  \[
+    Z_P \;\le\; (2r)^\ell\, h^{\nu + (c-1)(L/2 + \delta)} \;\le\; M h^{-L/8},
+  \]
+  since $(c-1)\delta \le L/32$ and $\ell \log_h(2r) = o(L)$. Therefore every boosting request has usable probability $y \le h^{-L/8} + \eta < 1/(40h)$, triggering an update at \emph{every} boosting rank up to $\nu$.
+  \item \emph{Has an $\ell$-clique:} Consider the single complete candidate $D^*$ equal to $P$ union the $\ell$ clique buckets. If every edge and boosting request up to boosting rank $\nu - 3$ triggered an update, then $D^*$ alone reaches weight $h^{\nu - 3 + c(L/2-\delta)} \ge M h^{L/8}$. Otherwise, the first non-updating edge or boosting request had usable weight $\ge M/h$, of which at most $\eta M$ came from incomplete candidates, so $Z_P \ge M/(2h)$. In \emph{both} cases, from boosting rank $\nu - 3$ onward we have $Z_P \ge M/(2h)$, so every subsequent boosting request has usable probability
+  \[
+    y \;\ge\; \frac{Z_P}{Z_P + (1+\eta)M} \;\ge\; \frac{1}{4h}.
+  \]
+  If boosting rank $\nu - 1$ falls below threshold $1/h$, its update multiplies $Z_P$ by $h$ so $Z_P \ge M/2$, forcing rank $\nu$ to exceed $1/h$! Hence at least one of ranks $\nu - 1$ and $\nu$ does \emph{not} update.
+\end{itemize}
+Thus querying additive quality at rank $\nu$ (threshold $1/(8h)$), or querying the update bit at ranks $\nu - 1$ and $\nu$ (error sum $\le 0.02$), decides $\mathrm{CLIQUE}$ with bounded two-sided error, provided the proposed oracle answers the specified random-rank queries within its error guarantee. Thus such a polynomial-time oracle would imply $\mathrm{NP} \subseteq \mathrm{BPP}$.
+
+\paragraph{Distinct requests, with the same number of free slots.}
+Handle $\ell\le2$ directly and assume $\ell\ge3$. Designate a bucket $z$ outside the graph. Use $|P|=r-\ell-1$, disjoint from both $z$ and the graph, and split $P$ into four balanced blocks. Each has size at most $r/4-1$, since $r$ is divisible by four and $|P|\le r-4$. Keep $G\subseteq P$, $|G|=r/8$. The six boosting patterns now force $z\cup P_i\cup P_j$; an edge pattern forces $z\cup G\cup e$. Here $z$ in a union denotes the singleton bucket. Each pattern forces at most $s=r/2$ buckets.
+
+Use $k-1$ common labels with one reserved position vacant in bucket $z$. A neutral request fills this position with its own private label. Choose the label identifiers so that under the predictor's fixed anchor order all neutral private labels occupy the same position (for instance the last position in the last bucket). Hence the bucket partition of the common positions is independent of which neutral request comes first. Fix one common position in each other forced bucket. For each special copy, omit the indicated common positions and the neutral private position, and fill the resulting vacancies with fresh labels unique to that copy. The mass of the other positions is unchanged and the distance from any neutral anchor equals the number of forced buckets, at most $s$. The first item is neutral with probability $1-o(1)$ and remains the only representative. All types are distinct, but the six boosting patterns and their pooled arrival ranks are recognizable from the specified missing positions.
+
+Initially exactly half of the $r$-subsets contain $z$. A later neutral is covered by every candidate containing $z$; all updates on specials multiply only such candidates. Induction shows that every later neutral has coverage at least $1/2$ and never updates. A candidate covering all six boosting patterns must contain $P\cup\{z\}$, of size $r-\ell$, leaving exactly $\ell$ free slots. Conversely, adjoining the $\ell$ vertices of a clique gives an actual candidate of size $r$ covering the corresponding $c$ edges. Candidates missing $z$ never cover any special. For the other incomplete candidates the forced-block counts above change by only $O(1)$ slots; their entropy exponents still have a linear gap. The concentration of the six pattern counts and of each edge count is the same as before. Thus both rank tests keep their separation, including the same polynomial tolerance for an additive estimate.
+
+Finally only $O(r+v)$ common positions occur in a forced bucket as the designated omitted position, and one position is private. Put the common labels used by \emph{all} requests first. Put the other common labels in the same order on all neutral paths and add one private leaf per neutral. Each special adds at most $O(r+v)$ nodes to its shared prefix. This gives
+\[
+ T=O\bigl(k+n+(r+v)(2\nu+U)\bigr)=O(k),
+\]
+since $n=k$, $2\nu+U=O(r)$ and $r^2=O(k)$. The implication concerns this predictor and these query distributions.
+\end{proof}
